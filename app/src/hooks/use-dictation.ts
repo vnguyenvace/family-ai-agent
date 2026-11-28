@@ -1,6 +1,8 @@
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useCallback, useRef, useState } from 'react';
 
+import { pickSpeechLocale } from '@/lib/speech-locale';
+
 const MESSAGES: Record<string, string> = {
   'not-allowed': 'Allow Microphone and Speech Recognition for Family Agent in Settings to talk instead of typing.',
   'service-not-allowed': 'Speech recognition is turned off on this phone (Settings → Screen Time → Content & Privacy).',
@@ -49,12 +51,18 @@ export function useDictation({
       return;
     }
     base.current = currentText.trim();
-    const locale = Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
+    // The phone's locale may be a pair the recognizer doesn't offer (e.g. en-VN): pick a supported one.
+    const { locales, installedLocales } = await ExpoSpeechRecognitionModule.getSupportedLocales({}).catch(() => ({
+      locales: [] as string[],
+      installedLocales: [] as string[],
+    }));
+    const lang = pickSpeechLocale(Intl.DateTimeFormat().resolvedOptions().locale, locales);
     ExpoSpeechRecognitionModule.start({
-      lang: locale,
+      lang,
       interimResults: true,
       continuous: true, // keep listening until the user taps stop
-      requiresOnDeviceRecognition: ExpoSpeechRecognitionModule.supportsOnDeviceRecognition(),
+      // Keep audio on the phone when this language is installed for on-device recognition.
+      requiresOnDeviceRecognition: installedLocales.includes(lang),
       addsPunctuation: true,
       iosTaskHint: 'dictation',
       contextualStrings: hints.slice(0, 50),

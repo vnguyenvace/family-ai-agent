@@ -33,6 +33,18 @@ export type ToolContext = {
   members: MemberRef[]; // everyone this person can see (a child sees only themself)
   proposals: Proposal[];
   log: ToolLog[];
+  /** Called when a tool starts, with a short status line for the person (streaming only). */
+  onStatus?: (status: string) => void;
+};
+
+const STATUS: Record<string, string> = {
+  list_family: "Checking the family…",
+  list_schedule: "Checking the schedule…",
+  find_conflicts: "Checking for clashes…",
+  list_homework: "Looking at homework…",
+  list_tasks: "Looking at tasks…",
+  get_meal_plan: "Checking meals…",
+  withdraw_proposal: "Fixing a mistake…",
 };
 
 export type ActionKind =
@@ -182,6 +194,7 @@ export function buildTools(ctx: ToolContext) {
       // Not `strict`: the API caps strict tools at 24 optional parameters in total. Every
       // input is still validated against the Zod schema before run() is called.
       run: async (input: z.infer<S>) => {
+        ctx.onStatus?.(STATUS[def.name] ?? "Preparing a change for you to confirm…");
         try {
           const out = await def.run(input);
           ctx.log.push({ tool: def.name, input, ok: true });

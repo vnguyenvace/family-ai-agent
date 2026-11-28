@@ -20,7 +20,7 @@ import { Spacing } from '@/constants/theme';
 import { useDictation } from '@/hooks/use-dictation';
 import { useTheme } from '@/hooks/use-theme';
 import { syncCalendars } from '@/lib/calendar-sync';
-import { type ChatMessage, decideAction, loadChat, sendChat } from '@/lib/chat';
+import { type ChatMessage, decideAction, loadChat, streamChat } from '@/lib/chat';
 import { type PickedPhoto, pickPhoto } from '@/lib/photo';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -32,6 +32,7 @@ export default function ChatScreen() {
   const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [live, setLive] = useState<{ text: string; status: string }>({ text: '', status: '' }); // reply being written
   const [error, setError] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null); // action id
   const [names, setNames] = useState<string[]>([]);
@@ -72,7 +73,11 @@ export default function ChatScreen() {
     setSending(true);
     setError(null);
     try {
-      const reply = await sendChat(text, attached?.image);
+      setLive({ text: '', status: '' });
+      const reply = await streamChat(text, attached?.image, {
+        onText: (soFar) => setLive((l) => ({ ...l, text: soFar })),
+        onStatus: (status) => setLive((l) => ({ ...l, status })),
+      });
       setMessages((m) => [reply, ...m.map((x) => (x.id === optimistic.id ? { ...x, pending: false } : x))]);
     } catch (e) {
       setError((e as Error).message);
@@ -145,8 +150,12 @@ export default function ChatScreen() {
               keyboardShouldPersistTaps="handled" // Confirm/Cancel work on the first tap while the keyboard is up
               ListHeaderComponent={
                 sending ? (
-                  <View style={[styles.bubble, styles.assistant, { backgroundColor: theme.backgroundElement }]}>
-                    <ThemedText themeColor="textSecondary">Thinking…</ThemedText>
+                  <View style={[styles.bubble, styles.assistant, styles.live, { backgroundColor: theme.backgroundElement }]}>
+                    {live.text ? (
+                      <ThemedText>{live.text}</ThemedText>
+                    ) : (
+                      <ThemedText themeColor="textSecondary">{live.status || 'Thinking…'}</ThemedText>
+                    )}
                   </View>
                 ) : undefined
               }
@@ -271,6 +280,7 @@ const styles = StyleSheet.create({
   send: { paddingBottom: 2 },
   error: { color: '#D93025', paddingHorizontal: Spacing.three },
   confirmAll: { alignItems: 'center', paddingVertical: Spacing.two, borderRadius: 12 },
+  live: { maxWidth: '85%' },
   attachment: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
   thumb: { width: 48, height: 48, borderRadius: 8 },
 });

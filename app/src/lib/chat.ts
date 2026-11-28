@@ -1,4 +1,5 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { fetch as streamingFetch } from 'expo/fetch';
 
 import { supabase } from './supabase';
 
@@ -71,6 +72,63 @@ export async function sendChat(message: string, image?: ChatImage): Promise<Chat
   });
   if (error) throw new Error((await errorMessage(error, 'Something went wrong. Please try again.')).message);
   return toChatMessage(data!.reply, data!.actions ?? []);
+}
+
+/**
+ * Send a message and stream the reply: `onStatus` while the agent looks things up,
+ * `onText` as the reply is written. Resolves with the saved reply and its cards.
+ */
+export async function streamChat(
+  message: string,
+  image: ChatImage | undefined,
+  handlers: { onText: (textSoFar: string) => void; onStatus: (status: string) => void },
+): Promise<ChatMessage> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error('Please sign in again.');
+
+  let res;
+  try {
+    res = await streamingFetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/chat`, {
+      method: 'POST',
+      headers: {
+        apikey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+        authorization: `Bearer ${session.access_token}`,
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+      },
+      body: JSON.stringify(image ? { message, image, stream: true } : { message, stream: true }),
+    });
+  } catch {
+    throw new Error('Could not reach the assistant. Check your connection.');
+  }
+  if (!res.ok || !res.body) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? 'Something went wrong. Please try again.');
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let text = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let end;
+    while ((end = buffer.indexOf('\n\n')) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const event = block.match(/^event: (.*)$/m)?.[1];
+      const data = JSON.parse(block.match(/^data: (.*)$/m)?.[1] ?? 'null');
+      if (event === 'status') handlers.onStatus(data.status);
+      else if (event === 'delta') {
+        text += data.text;
+        handlers.onText(text);
+      } else if (event === 'error') throw new Error(data.error);
+      else if (event === 'done') return toChatMessage(data.reply, data.actions ?? []);
+    }
+  }
+  throw new Error('The reply was cut off. Please try again.');
 }
 
 /** Confirm or cancel a proposal. Returns the updated proposal and the note added to the chat. */

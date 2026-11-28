@@ -1,5 +1,8 @@
 // POST /functions/v1/chat  { "message": "...", "image"?: { "media_type": "image/jpeg", "data": base64 } }
 //   ->  { "reply": MessageRow, "actions": ActionRow[] }
+// With "stream": true the response is text/event-stream: `status` events ({ status }) while
+// tools run, `delta` events ({ text }) as the reply is written, then `done` ({ reply, actions })
+// or `error` ({ error }).
 // A photo (school notice, fixture list, homework sheet) is read by Claude for this
 // message only; it is never stored. The chat history records "📷 Photo" plus the note.
 // Called from the app with the signed-in user's token. Reads and tools use the
@@ -20,7 +23,7 @@ import {
 } from "../_shared/agent.ts";
 import { buildTools, type Me, type MemberRef, type ToolContext } from "../_shared/tools.ts";
 
-const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-opus-5-5";
+const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
 const RATE_LIMIT = { messages: 20, windowMinutes: 10 };
 const MAX_TOOL_ITERATIONS = 8;
 const HOUR = 60 * 60 * 1000;
@@ -45,6 +48,7 @@ export default {
       if (image.data.length > MAX_IMAGE_BASE64) return error(413, "That photo is too large. Try a smaller one.");
     }
     const hasImage = !!image;
+    const wantsStream = body?.stream === true;
     if (!message && !hasImage) return error(400, "message is required");
     if (message.length > MAX_MESSAGE_CHARS) return error(400, `message is longer than ${MAX_MESSAGE_CHARS} characters`);
 
@@ -151,94 +155,149 @@ export default {
     const toolCtx: ToolContext = { db, me, timezone, members: memberList, proposals: [], log: [] };
     const rows = ((history.data ?? []) as StoredMessage[]).reverse();
 
-    let reply: string;
-    try {
-      const final = await anthropic.beta.messages.toolRunner({
-        model: MODEL,
-        max_tokens: 16000,
-        max_iterations: MAX_TOOL_ITERATIONS,
-        output_config: { effort: "low" }, // chat: short answers, low latency
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default", // a policy decline is retried on Anthropic's recommended model
-        tools: buildTools(toolCtx),
-        system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-        messages: [
-          ...toApiHistory(rows),
-          {
-            role: "user",
-            content: [
-              ...(hasImage
-                ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.media_type, data: image.data } }]
-                : []),
-              { type: "text", text: message || "Here's a photo.", cache_control: { type: "ephemeral" } },
-            ],
-          },
-          { role: "system", content: contextNote },
-        ],
-      });
+    /** Run the agent, streaming text to `onText`, then save the reply and its proposals. */
+    const answer = async (onText?: (delta: string) => void, onStatus?: (status: string) => void) => {
+      toolCtx.onStatus = onStatus;
+      let reply: string;
+      try {
+        const runner = anthropic.beta.messages.toolRunner({
+          model: MODEL,
+          max_tokens: 16000,
+          max_iterations: MAX_TOOL_ITERATIONS,
+          stream: true,
+          output_config: { effort: "low" }, // chat: short answers, low latency
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default", // a policy decline is retried on Anthropic's recommended model
+          tools: buildTools(toolCtx),
+          system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+          messages: [
+            ...toApiHistory(rows),
+            {
+              role: "user",
+              content: [
+                ...(hasImage
+                  ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.media_type, data: image.data } }]
+                  : []),
+                { type: "text", text: message || "Here's a photo.", cache_control: { type: "ephemeral" } },
+              ],
+            },
+            { role: "system", content: contextNote },
+          ],
+        });
 
-      reply = final.stop_reason === "tool_use"
-        ? "That took more steps than I can do at once. Could you break it into smaller requests?"
-        : extractReply(final);
-      console.log(JSON.stringify({
-        event: "chat",
-        member: me.id,
-        model: final.model,
-        stop_reason: final.stop_reason,
-        tools: toolCtx.log.map((l) => `${l.tool}:${l.ok ? "ok" : "error"}`),
-        proposals: toolCtx.proposals.length,
-        usage: final.usage,
-      }));
-    } catch (err) {
-      await logTools(admin, me, toolCtx);
-      if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError) {
-        console.error("claude busy", err.status, err.message);
-        return error(503, "The assistant is busy right now. Please try again in a minute.");
+        // Each turn streams; tools run between turns. Forward text as it arrives.
+        let streamed = "";
+        for await (const turn of runner) {
+          turn.on("text", (delta) => {
+            streamed += delta;
+            onText?.(delta);
+          });
+          await turn.finalMessage();
+        }
+        const final = await runner.done();
+
+        reply = final.stop_reason === "tool_use"
+          ? "That took more steps than I can do at once. Could you break it into smaller requests?"
+          : final.stop_reason === "refusal"
+          ? extractReply(final)
+          : streamed.trim() || extractReply(final); // save exactly what the person saw
+        console.log(JSON.stringify({
+          event: "chat",
+          member: me.id,
+          model: final.model,
+          stop_reason: final.stop_reason,
+          tools: toolCtx.log.map((l) => `${l.tool}:${l.ok ? "ok" : "error"}`),
+          proposals: toolCtx.proposals.length,
+          usage: final.usage,
+        }));
+      } catch (err) {
+        await logTools(admin, me, toolCtx);
+        if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError) {
+          console.error("claude busy", err.status, err.message);
+          throw new ChatError(503, "The assistant is busy right now. Please try again in a minute.");
+        }
+        if (err instanceof Anthropic.APIError) {
+          console.error("claude error", err.status, err.message);
+          throw new ChatError(502, "The assistant had a problem answering. Please try again.");
+        }
+        throw err;
       }
-      if (err instanceof Anthropic.APIError) {
-        console.error("claude error", err.status, err.message);
-        return error(502, "The assistant had a problem answering. Please try again.");
-      }
-      throw err;
-    }
 
-    const { data: saved, error: replyError } = await admin
-      .from("messages")
-      .insert({
-        household_id: me.household_id,
-        member_id: me.id,
-        role: "assistant",
-        content: [{ type: "text", text: reply }],
-      })
-      .select("id, role, content, created_at")
-      .single();
-    if (replyError) console.error("save reply failed", replyError);
-
-    let actions: unknown[] = [];
-    const activeProposals = toolCtx.proposals.filter((p) => !p.withdrawn);
-    if (activeProposals.length) {
-      const { data, error: actionsError } = await admin
-        .from("pending_actions")
-        .insert(activeProposals.map((p) => ({
+      const { data: saved, error: replyError } = await admin
+        .from("messages")
+        .insert({
           household_id: me.household_id,
           member_id: me.id,
-          message_id: saved?.id ?? null,
-          kind: p.kind,
-          payload: p.payload,
-          summary: p.summary,
-        })))
-        .select("id, message_id, kind, summary, status, error, created_at");
-      if (actionsError) console.error("save proposals failed", actionsError);
-      actions = data ?? [];
-    }
-    await logTools(admin, me, toolCtx);
+          role: "assistant",
+          content: [{ type: "text", text: reply }],
+        })
+        .select("id, role, content, created_at")
+        .single();
+      if (replyError) console.error("save reply failed", replyError);
 
-    return Response.json({
-      reply: saved ?? { id: crypto.randomUUID(), role: "assistant", content: [{ type: "text", text: reply }], created_at: new Date().toISOString() },
-      actions,
+      let actions: unknown[] = [];
+      const activeProposals = toolCtx.proposals.filter((p) => !p.withdrawn);
+      if (activeProposals.length) {
+        const { data, error: actionsError } = await admin
+          .from("pending_actions")
+          .insert(activeProposals.map((p) => ({
+            household_id: me.household_id,
+            member_id: me.id,
+            message_id: saved?.id ?? null,
+            kind: p.kind,
+            payload: p.payload,
+            summary: p.summary,
+          })))
+          .select("id, message_id, kind, summary, status, error, created_at");
+        if (actionsError) console.error("save proposals failed", actionsError);
+        actions = data ?? [];
+      }
+      await logTools(admin, me, toolCtx);
+
+      return {
+        reply: saved ??
+          { id: crypto.randomUUID(), role: "assistant", content: [{ type: "text", text: reply }], created_at: new Date().toISOString() },
+        actions,
+      };
+    };
+
+    // Older app builds expect one JSON response.
+    if (!wantsStream) {
+      try {
+        return Response.json(await answer());
+      } catch (err) {
+        if (err instanceof ChatError) return error(err.status, err.message);
+        throw err;
+      }
+    }
+
+    // Streaming: text appears as it is written (event: delta), then the saved reply and cards (event: done).
+    const encoder = new TextEncoder();
+    const events = new ReadableStream({
+      async start(controller) {
+        const send = (event: string, data: unknown) =>
+          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+        try {
+          send("done", await answer((text) => send("delta", { text }), (status) => send("status", { status })));
+        } catch (err) {
+          console.error("chat stream failed", err);
+          send("error", { error: err instanceof ChatError ? err.message : "Something went wrong. Please try again." });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(events, {
+      headers: { "content-type": "text/event-stream", "cache-control": "no-cache", "x-accel-buffering": "no" },
     });
   }),
 };
+
+class ChatError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
 
 // deno-lint-ignore no-explicit-any
 async function logTools(admin: any, me: Me, toolCtx: ToolContext) {

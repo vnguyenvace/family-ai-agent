@@ -11,7 +11,7 @@ import { deliver } from "../_shared/push.ts";
 import { writeSummary } from "../_shared/summary.ts";
 import { addDays, localDate, localToUtc } from "../_shared/time.ts";
 
-const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-opus-5-5";
+const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
 const anthropic = new Anthropic();
 
 function sameSecret(a: string, b: string): boolean {

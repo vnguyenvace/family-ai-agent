@@ -65,6 +65,33 @@ After changing the schema: add a migration in `supabase/migrations/`, run
 - Sync runs on launch, when the app returns to the foreground, and after a change is confirmed.
 - Planner tests: `deno test --no-config app/src/lib/calendar-plan.test.ts`.
 
+## Notifications
+
+A pg_cron job calls the `notify` function every 5 minutes. It works out what is due per
+household (pure, tested logic in `_shared/notify-plan.ts`) and claims each notification in
+`notification_log` before sending, so nothing is ever sent twice.
+
+| What | Who | When (household time) |
+| --- | --- | --- |
+| Event reminder | Kids for their own events; parents for parent-only logistics and their own events | `remind_minutes_before`, default 30 min before |
+| Morning briefing (written by Claude, also posted in Chat) | Parents | from `briefing_time`, default 06:00 |
+| Homework due tomorrow | Each child | from `evening_time`, default 18:00 |
+| Overdue homework | Parents | from `evening_time` |
+| Week ahead (Claude) | Parents | Sundays from `evening_time` |
+| A child added an event | Parents | when the child confirms it |
+
+Setup per environment (never committed):
+
+```bash
+supabase secrets set CRON_SECRET=<random>        # function secret
+# then in SQL, so the cron job can reach the function:
+select vault.create_secret('https://<project>.supabase.co/functions/v1/notify', 'notify_url');
+select vault.create_secret('<same random>', 'notify_cron_secret');
+```
+
+Push tokens need the app linked to an EAS project (`extra.eas.projectId`) and a real iPhone.
+Test locally with `app/scripts/notify-e2e.mjs` (dry-run pushes, one Claude call).
+
 ## Access model
 
 - A **household** has any number of parents and children.
@@ -82,5 +109,5 @@ After changing the schema: add a migration in `supabase/migrations/`, run
 - [x] Phase 3 – Read tools
 - [x] Phase 4 – Write tools with confirmation
 - [x] Phase 5 – Apple Calendar sync
-- [ ] Phase 6 – Push reminders and briefings
+- [x] Phase 6 – Push reminders and briefings (needs EAS link + device to deliver)
 - [ ] Phase 7 – Photo capture and polish

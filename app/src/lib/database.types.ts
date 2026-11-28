@@ -151,14 +151,14 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
+                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"evening_time": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Update: {
-                    "calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Relationships: [
                     {
@@ -209,6 +209,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "messages_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notification_log": {
+                  Row: {
+                    "body": string,"created_at": string,"delivered": boolean | null,"error": string | null,"household_id": string,"id": number,"kind": string,"member_id": string,"ref": string,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"delivered"?: boolean | null,"error"?: string | null,"household_id": string,"id"?: never,"kind": string,"member_id": string,"ref": string,"title": string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"delivered"?: boolean | null,"error"?: string | null,"household_id"?: string,"id"?: never,"kind"?: string,"member_id"?: string,"ref"?: string,"title"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_log_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notification_log_member_id_fkey"
       columns: ["member_id"]
 isOneToOne: false
       referencedRelation: "family_members"
@@ -313,6 +339,11 @@ isOneToOne: false
                            },
 "event_occurrences":
 { Args: { "p_from": string,"p_to": string }; Returns: {
+              "all_day": boolean,"changed": boolean,"ends_at": string,"event_id": string,"important": boolean,"location_label": string,"occurrence_date": string,"recurring": boolean,"remind_minutes_before": number,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"visibility": Database["public"]['Enums']["event_visibility"]
+            }[]
+                           },
+"household_occurrences":
+{ Args: { "p_from": string,"p_household": string,"p_to": string }; Returns: {
               "all_day": boolean,"changed": boolean,"ends_at": string,"event_id": string,"important": boolean,"location_label": string,"occurrence_date": string,"recurring": boolean,"remind_minutes_before": number,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"visibility": Database["public"]['Enums']["event_visibility"]
             }[]
                            },

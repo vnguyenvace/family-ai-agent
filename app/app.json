@@ -44,7 +44,8 @@
         {
           "calendarPermission": "Family Agent keeps the family calendars on this phone up to date with your family's schedule."
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

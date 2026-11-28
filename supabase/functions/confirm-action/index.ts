@@ -6,6 +6,8 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
 
 import { executeAction } from "../_shared/actions.ts";
+import { deliver } from "../_shared/push.ts";
+import { fmtSpan } from "../_shared/time.ts";
 import type { Me } from "../_shared/tools.ts";
 
 const EXPIRES_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -67,6 +69,28 @@ export default {
       }
       if (status === "failed") {
         await admin.from("pending_actions").update({ status, error: failure }).eq("id", actionId);
+      }
+    }
+
+    // A child's new event waits for a parent: tell the parents.
+    if (status === "confirmed" && action.kind === "create_event" && action.payload?.child) {
+      try {
+        const [{ data: parents }, { data: hh }] = await Promise.all([
+          admin.from("family_members").select("id").eq("household_id", me.household_id).eq("role", "parent")
+            .not("auth_user_id", "is", null),
+          admin.from("households").select("timezone").eq("id", me.household_id).single(),
+        ]);
+        const when = fmtSpan(new Date(action.payload.starts_at), null, hh?.timezone ?? "UTC");
+        await deliver(admin, me.household_id, (parents ?? []).map((p: { id: string }) => ({
+          member_id: p.id,
+          kind: "approval" as const,
+          ref: action.id,
+          title: `${me.nickname} added an event`,
+          body: `“${action.payload.title}” – ${when}. Tap to approve or change it.`,
+          url: "/chat",
+        })));
+      } catch (e) {
+        console.error("approval push failed", e); // never block the child's confirmation on a push
       }
     }
 

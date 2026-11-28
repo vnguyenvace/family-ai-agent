@@ -1,0 +1,146 @@
+// POST /functions/v1/notify  (called every 5 minutes by pg_cron)
+// Header x-cron-secret must match the CRON_SECRET function secret.
+// Optional body for testing: { "now": ISO time, "dry_run": true, "household_id": "..." }
+//   -> { households, sent: [...], summaries: [...], errors: [...] }
+import "@supabase/functions-js/edge-runtime.d.ts";
+import Anthropic from "@anthropic-ai/sdk";
+import { withSupabase } from "@supabase/server";
+
+import { type NHomework, type NMember, type NOccurrence, planNotifications, pushBody, sentKey } from "../_shared/notify-plan.ts";
+import { deliver } from "../_shared/push.ts";
+import { writeSummary } from "../_shared/summary.ts";
+import { addDays, localDate, localToUtc } from "../_shared/time.ts";
+
+const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-opus-5-5";
+const anthropic = new Anthropic();
+
+function sameSecret(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+export default {
+  fetch: withSupabase({ auth: "none" }, async (req, ctx) => {
+    const secret = Deno.env.get("CRON_SECRET");
+    if (!secret) return Response.json({ error: "CRON_SECRET is not set" }, { status: 500 });
+    if (!sameSecret(req.headers.get("x-cron-secret") ?? "", secret)) return Response.json({ error: "forbidden" }, { status: 403 });
+
+    const body = await req.json().catch(() => ({}));
+    const now = body?.now ? new Date(body.now) : new Date();
+    const dryRun = body?.dry_run === true;
+    const admin = ctx.supabaseAdmin;
+
+    let q = admin.from("households").select("id, timezone, briefing_time, evening_time");
+    if (body?.household_id) q = q.eq("id", body.household_id);
+    const { data: households, error } = await q;
+    if (error) return Response.json({ error: error.message }, { status: 500 });
+
+    const report = { households: households?.length ?? 0, sent: [] as unknown[], summaries: [] as unknown[], errors: [] as string[] };
+
+    for (const hh of households ?? []) {
+      try {
+        await runHousehold(admin, hh, now, dryRun, report);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error("notify household failed", hh.id, msg);
+        report.errors.push(`${hh.id}: ${msg}`);
+      }
+    }
+    console.log(JSON.stringify({ event: "notify", now: now.toISOString(), sent: report.sent.length, summaries: report.summaries.length, errors: report.errors.length }));
+    return Response.json(report);
+  }),
+};
+
+async function runHousehold(
+  // deno-lint-ignore no-explicit-any
+  admin: any,
+  hh: { id: string; timezone: string; briefing_time: string; evening_time: string },
+  now: Date,
+  dryRun: boolean,
+  report: { sent: unknown[]; summaries: unknown[]; errors: string[] },
+) {
+  const tz = hh.timezone;
+  const today = localDate(now, tz);
+  const weekEnd = addDays(today, 7);
+
+  const [{ data: members }, { data: occ }, { data: homework }, { data: sentRows }] = await Promise.all([
+    admin.from("family_members").select("id, nickname, role").eq("household_id", hh.id).not("auth_user_id", "is", null),
+    admin.rpc("household_occurrences", {
+      p_household: hh.id,
+      p_from: new Date(now.getTime() - 3600_000).toISOString(),
+      p_to: localToUtc(addDays(weekEnd, 1), tz).toISOString(),
+    }),
+    admin.from("homework").select("member_id, subject, description, due_date, status")
+      .eq("household_id", hh.id).neq("status", "done").lte("due_date", weekEnd),
+    admin.from("notification_log").select("member_id, kind, ref")
+      .eq("household_id", hh.id).gte("created_at", new Date(now.getTime() - 8 * 86400_000).toISOString()),
+  ]);
+  if (!members?.length) return;
+
+  const eventIds = [...new Set((occ ?? []).map((o: NOccurrence) => o.event_id))];
+  const { data: links } = eventIds.length
+    ? await admin.from("event_members").select("event_id, member_id").in("event_id", eventIds)
+    : { data: [] };
+  const occurrences = (occ ?? []).map((o: NOccurrence & { ends_at: string | null }) => ({
+    ...o,
+    member_ids: (links ?? []).filter((l: { event_id: string }) => l.event_id === o.event_id).map((l: { member_id: string }) => l.member_id),
+  }));
+
+  const { notices, summaries } = planNotifications({
+    now,
+    timezone: tz,
+    briefingTime: hh.briefing_time,
+    eveningTime: hh.evening_time,
+    members: members as NMember[],
+    occurrences,
+    homework: (homework ?? []) as NHomework[],
+    alreadySent: new Set((sentRows ?? []).map((r: { member_id: string; kind: string; ref: string }) => sentKey(r.member_id, r.kind, r.ref))),
+  });
+
+  report.sent.push(...(await deliver(admin, hh.id, notices, { dryRun })));
+
+  for (const job of summaries) {
+    const todayEnd = localToUtc(addDays(today, 1), tz).getTime();
+    const inPeriod = (iso: string) =>
+      Date.parse(iso) >= now.getTime() - 3600_000 && Date.parse(iso) < (job.kind === "briefing" ? todayEnd : localToUtc(addDays(weekEnd, 1), tz).getTime());
+    const [{ data: tasks }, { data: meals }] = await Promise.all([
+      admin.from("tasks").select("title, due_at, owner_id").eq("household_id", hh.id).eq("status", "open")
+        .lte("due_at", localToUtc(job.kind === "briefing" ? addDays(today, 1) : addDays(weekEnd, 1), tz).toISOString()),
+      admin.from("meals").select("date, meal_type, dish").eq("household_id", hh.id)
+        .gte("date", today).lte("date", job.kind === "briefing" ? today : weekEnd).order("date"),
+    ]);
+
+    const text = await writeSummary(anthropic, MODEL, {
+      kind: job.kind,
+      timezone: tz,
+      now,
+      members: members as NMember[],
+      occurrences: occurrences.filter((o: { starts_at: string }) => inPeriod(o.starts_at)),
+      homework: ((homework ?? []) as NHomework[]).filter((h) => job.kind === "weekly" || h.due_date <= addDays(today, 1)),
+      tasks: tasks ?? [],
+      meals: meals ?? [],
+    });
+
+    const title = job.kind === "briefing" ? "Today" : "The week ahead";
+    const sent = await deliver(
+      admin,
+      hh.id,
+      job.parent_ids.map((id) => ({ member_id: id, kind: job.kind, ref: job.ref, title, body: pushBody(text), url: "/chat" })),
+      { dryRun },
+    );
+    // The full text goes into each parent's chat, where they can ask follow-up questions.
+    for (const s of sent) {
+      await admin.from("messages").insert({
+        household_id: hh.id,
+        member_id: s.member_id,
+        role: "assistant",
+        content: [{ type: "text", text: `${title}\n\n${text}` }],
+      });
+    }
+    report.sent.push(...sent);
+    report.summaries.push({ kind: job.kind, parents: sent.map((s) => s.member_id), text });
+  }
+}

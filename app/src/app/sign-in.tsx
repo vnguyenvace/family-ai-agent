@@ -1,5 +1,6 @@
+import { Image } from 'expo-image';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field } from '@/components/form';
@@ -38,10 +39,20 @@ export default function SignInScreen() {
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.container}>
-          <ThemedText type="title">nBOT</ThemedText>
-          <ThemedText themeColor="textSecondary">
-            {mode === 'sign-in' ? 'Sign in to your family.' : 'Create your account.'}
-          </ThemedText>
+          <View style={styles.brand}>
+            <Image
+              source={require('@/assets/images/splash-nbot.png')}
+              style={styles.icon}
+              contentFit="contain"
+              accessibilityLabel="nBOT"
+            />
+            <ThemedText type="title" style={styles.center}>
+              nBOT
+            </ThemedText>
+            <ThemedText themeColor="textSecondary" style={styles.center}>
+              {mode === 'sign-in' ? 'Sign in to your family.' : 'Create your account.'}
+            </ThemedText>
+          </View>
 
           <Field
             placeholder="Email"
@@ -82,4 +93,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     gap: Spacing.three,
   },
+  brand: { alignItems: 'center', gap: Spacing.two, marginBottom: Spacing.three },
+  icon: { width: 120, height: 120 },
+  center: { textAlign: 'center' },
 });

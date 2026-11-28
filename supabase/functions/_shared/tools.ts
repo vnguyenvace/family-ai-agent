@@ -47,7 +47,7 @@ export type ActionKind =
   | "set_meal";
 
 const MAX_RANGE_DAYS = 62;
-const MAX_PROPOSALS_PER_TURN = 10;
+const MAX_PROPOSALS_PER_TURN = 20; // a fixture list or newsletter can hold many dates
 
 // Errors whose message goes back to the model so it can correct itself.
 const ToolError = InputError;

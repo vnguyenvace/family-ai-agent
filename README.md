@@ -15,13 +15,18 @@ supabase test db               # RLS tests (pgTAP)
 cd app
 npm install
 # .env.local needs EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY (see `supabase status`)
-npm run smoke                  # end-to-end onboarding check against local Supabase
+# smoke scripts create throwaway accounts and refuse to run against anything but local Supabase:
+SMOKE_SUPABASE_URL=http://127.0.0.1:54421 SMOKE_SUPABASE_KEY=<local publishable key> npm run smoke
 npx expo run:ios               # build and run the dev app (needed: calendar sync doesn't work in Expo Go)
 ```
 
 `.env.local` decides which Supabase the app uses. To point a dev build at the local stack without
 editing it, create a temporary `.env.development.local` (it takes priority in development) and start
 Metro with `--clear`.
+
+After changing native plugins in `app.json`, regenerate and check the iOS project:
+`npx expo prebuild --platform ios --clean && npm run check:ios` (iOS crashes an app that asks
+for a permission without its usage text).
 
 ### Chat agent (Edge Function)
 
@@ -64,6 +69,15 @@ After changing the schema: add a migration in `supabase/migrations/`, run
   deleted if it is left empty. Nothing else in the user's calendars is touched.
 - Sync runs on launch, when the app returns to the foreground, and after a change is confirmed.
 - Planner tests: `deno test --no-config app/src/lib/calendar-plan.test.ts`.
+
+## Photos and voice
+
+- **Photo to calendar:** the 📷 button in Chat sends a photo (school notice, fixture list,
+  homework sheet) with an optional note. It is shrunk on the phone (≤1600 px JPEG), read by
+  Claude for that one message and never stored; the agent proposes each event, homework item
+  and task as cards, with **Confirm all** when there are several. Test: `app/scripts/photo-e2e.mjs`.
+- **Voice:** the 🎙 button dictates into the message box (on-device recognition when supported);
+  nothing is sent until you tap send.
 
 ## Notifications
 
@@ -110,4 +124,4 @@ Test locally with `app/scripts/notify-e2e.mjs` (dry-run pushes, one Claude call)
 - [x] Phase 4 – Write tools with confirmation
 - [x] Phase 5 – Apple Calendar sync
 - [x] Phase 6 – Push reminders and briefings (needs EAS link + device to deliver)
-- [ ] Phase 7 – Photo capture and polish
+- [~] Phase 7 – Photo capture ✓, voice input ✓; polish to come

@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 
 import { ActionCard } from '@/components/action-card';
@@ -20,6 +21,7 @@ import { useDictation } from '@/hooks/use-dictation';
 import { useTheme } from '@/hooks/use-theme';
 import { syncCalendars } from '@/lib/calendar-sync';
 import { type ChatMessage, decideAction, loadChat, sendChat } from '@/lib/chat';
+import { type PickedPhoto, pickPhoto } from '@/lib/photo';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -33,6 +35,8 @@ export default function ChatScreen() {
   const [error, setError] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null); // action id
   const [names, setNames] = useState<string[]>([]);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null); // attached, not yet sent
+  const [confirmingAll, setConfirmingAll] = useState<string | null>(null); // message id
 
   // Speech to text: fills the box as you talk; you still tap send.
   const dictation = useDictation({ setText: setDraft, hints: names });
@@ -52,29 +56,48 @@ export default function ChatScreen() {
   async function send() {
     if (dictation.listening) dictation.stop();
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !photo) || sending) return;
+    const attached = photo;
     const optimistic: ChatMessage = {
       id: `local-${Date.now()}`,
       role: 'user',
-      text,
+      text: attached ? `📷 Photo${text ? `\n${text}` : ''}` : text,
       created_at: new Date().toISOString(),
       pending: true,
       actions: [],
     };
     setMessages((m) => [optimistic, ...m]);
     setDraft('');
+    setPhoto(null);
     setSending(true);
     setError(null);
     try {
-      const reply = await sendChat(text);
+      const reply = await sendChat(text, attached?.image);
       setMessages((m) => [reply, ...m.map((x) => (x.id === optimistic.id ? { ...x, pending: false } : x))]);
     } catch (e) {
       setError((e as Error).message);
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
       setDraft(text); // let them retry without retyping
+      setPhoto(attached);
     } finally {
       setSending(false);
     }
+  }
+
+  async function attach() {
+    setError(null);
+    try {
+      const picked = await pickPhoto();
+      if (picked) setPhoto(picked);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function confirmAll(message: ChatMessage) {
+    setConfirmingAll(message.id);
+    for (const a of message.actions.filter((x) => x.status === 'pending')) await decide(a.id, 'confirm');
+    setConfirmingAll(null);
   }
 
   async function decide(actionId: string, decision: 'confirm' | 'cancel') {
@@ -153,6 +176,22 @@ export default function ChatScreen() {
                   {item.actions.map((a) => (
                     <ActionCard key={a.id} action={a} busy={deciding === a.id} onDecide={(d) => decide(a.id, d)} />
                   ))}
+                  {item.actions.filter((a) => a.status === 'pending').length >= 2 && (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={!!confirmingAll || !!deciding}
+                      onPress={() => confirmAll(item)}
+                      style={({ pressed }) => [
+                        styles.confirmAll,
+                        { backgroundColor: theme.text, opacity: pressed || confirmingAll ? 0.6 : 1 },
+                      ]}>
+                      <ThemedText type="smallBold" style={{ color: theme.background }}>
+                        {confirmingAll === item.id
+                          ? 'Confirming…'
+                          : `Confirm all ${item.actions.filter((a) => a.status === 'pending').length}`}
+                      </ThemedText>
+                    </Pressable>
+                  )}
                 </View>
               )}
             />
@@ -160,11 +199,31 @@ export default function ChatScreen() {
 
           {(error ?? dictation.error) && <ThemedText style={styles.error}>{error ?? dictation.error}</ThemedText>}
 
+          {photo && (
+            <View style={styles.attachment}>
+              <Image source={{ uri: photo.uri }} style={styles.thumb} contentFit="cover" />
+              <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                Photo attached. Add a note if you like, then send.
+              </ThemedText>
+              <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} hitSlop={10}>
+                <SymbolView name="xmark.circle.fill" size={24} tintColor={theme.textSecondary} />
+              </Pressable>
+            </View>
+          )}
+
           <View style={styles.composer}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add a photo"
+              onPress={attach}
+              disabled={sending}
+              style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
+              <SymbolView name="camera.circle.fill" size={34} tintColor={theme.textSecondary} />
+            </Pressable>
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder={dictation.listening ? 'Listening…' : 'Message'}
+              placeholder={dictation.listening ? 'Listening…' : photo ? 'Add a note (optional)' : 'Message'}
               placeholderTextColor={theme.textSecondary}
               multiline
               maxLength={4000}
@@ -186,8 +245,8 @@ export default function ChatScreen() {
               accessibilityRole="button"
               accessibilityLabel="Send"
               onPress={send}
-              disabled={!draft.trim() || sending}
-              style={({ pressed }) => [styles.send, { opacity: !draft.trim() || sending || pressed ? 0.4 : 1 }]}>
+              disabled={(!draft.trim() && !photo) || sending}
+              style={({ pressed }) => [styles.send, { opacity: (!draft.trim() && !photo) || sending || pressed ? 0.4 : 1 }]}>
               <SymbolView name="arrow.up.circle.fill" size={34} tintColor={theme.text} />
             </Pressable>
           </View>
@@ -210,4 +269,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderRadius: 20, paddingHorizontal: Spacing.three, paddingTop: 10, paddingBottom: 10, fontSize: 16, maxHeight: 140 },
   send: { paddingBottom: 2 },
   error: { color: '#D93025', paddingHorizontal: Spacing.three },
+  confirmAll: { alignItems: 'center', paddingVertical: Spacing.two, borderRadius: 12 },
+  attachment: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
+  thumb: { width: 48, height: 48, borderRadius: 8 },
 });

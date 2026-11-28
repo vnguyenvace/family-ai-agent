@@ -62,9 +62,12 @@ export async function loadChat(limit = 100): Promise<ChatMessage[]> {
   );
 }
 
-export async function sendChat(message: string): Promise<ChatMessage> {
+/** A photo for the agent to read, already shrunk on the phone. Never stored on the server. */
+export type ChatImage = { media_type: 'image/jpeg'; data: string };
+
+export async function sendChat(message: string, image?: ChatImage): Promise<ChatMessage> {
   const { data, error } = await supabase.functions.invoke<{ reply: Row; actions: ProposedAction[] }>('chat', {
-    body: { message },
+    body: image ? { message, image } : { message },
   });
   if (error) throw new Error((await errorMessage(error, 'Something went wrong. Please try again.')).message);
   return toChatMessage(data!.reply, data!.actions ?? []);

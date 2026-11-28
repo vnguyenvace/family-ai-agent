@@ -3,8 +3,10 @@
 import { createClient } from '@supabase/supabase-js';
 import assert from 'node:assert/strict';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const url = process.env.SMOKE_SUPABASE_URL ?? process.env.EXPO_PUBLIC_SUPABASE_URL;
+// These scripts create throwaway accounts: never run them against a hosted project.
+assert.ok(url?.startsWith('http://127.0.0.1'), `Refusing to run against ${url}: point SMOKE_SUPABASE_URL at local Supabase.`);
+const key = process.env.SMOKE_SUPABASE_KEY ?? process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const run = Date.now();
 
 async function newUser(name) {

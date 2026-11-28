@@ -1,4 +1,7 @@
-// POST /functions/v1/chat  { "message": "..." }  ->  { "reply": MessageRow, "actions": ActionRow[] }
+// POST /functions/v1/chat  { "message": "...", "image"?: { "media_type": "image/jpeg", "data": base64 } }
+//   ->  { "reply": MessageRow, "actions": ActionRow[] }
+// A photo (school notice, fixture list, homework sheet) is read by Claude for this
+// message only; it is never stored. The chat history records "📷 Photo" plus the note.
 // Called from the app with the signed-in user's token. Reads and tools use the
 // user's RLS-scoped client; chat history, proposals and the audit log are written
 // with the admin client.
@@ -21,6 +24,8 @@ const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-opus-5-5";
 const RATE_LIMIT = { messages: 20, windowMinutes: 10 };
 const MAX_TOOL_ITERATIONS = 8;
 const HOUR = 60 * 60 * 1000;
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_IMAGE_BASE64 = 6_500_000; // ~4.9 MB decoded, under Claude's 5 MB per-image limit
 
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY from function secrets
 
@@ -32,17 +37,31 @@ export default {
 
     const body = await req.json().catch(() => null);
     const message = typeof body?.message === "string" ? body.message.trim() : "";
-    if (!message) return error(400, "message is required");
+    const image = body?.image;
+    if (image !== undefined && image !== null) {
+      if (!IMAGE_TYPES.has(image?.media_type) || typeof image?.data !== "string" || !image.data) {
+        return error(400, "image must be a JPEG, PNG or WebP as base64");
+      }
+      if (image.data.length > MAX_IMAGE_BASE64) return error(413, "That photo is too large. Try a smaller one.");
+    }
+    const hasImage = !!image;
+    if (!message && !hasImage) return error(400, "message is required");
     if (message.length > MAX_MESSAGE_CHARS) return error(400, `message is longer than ${MAX_MESSAGE_CHARS} characters`);
 
     const db = ctx.supabase; // RLS as the caller
     const admin = ctx.supabaseAdmin;
 
-    const { data: meRow } = await db
+    // households!family_members_household_id_fkey: name the relationship, because
+    // households.calendar_sync_member_id is a second link between these tables.
+    const { data: meRow, error: meError } = await db
       .from("family_members")
-      .select("id, household_id, nickname, role, households(timezone)")
+      .select("id, household_id, nickname, role, households!family_members_household_id_fkey(timezone)")
       .eq("auth_user_id", ctx.userClaims!.id)
       .maybeSingle();
+    if (meError) {
+      console.error("member lookup failed", meError);
+      return error(500, "Could not load your profile");
+    }
     if (!meRow) return error(403, "Join a household first");
     const me: Me = { id: meRow.id, household_id: meRow.household_id, nickname: meRow.nickname, role: meRow.role };
     // deno-lint-ignore no-explicit-any
@@ -122,7 +141,7 @@ export default {
       household_id: me.household_id,
       member_id: me.id,
       role: "user",
-      content: [{ type: "text", text: message }],
+      content: [{ type: "text", text: hasImage ? `📷 Photo${message ? `\n${message}` : ""}` : message }],
     });
     if (saveError) {
       console.error("save user message failed", saveError);
@@ -145,7 +164,15 @@ export default {
         system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
         messages: [
           ...toApiHistory(rows),
-          { role: "user", content: [{ type: "text", text: message, cache_control: { type: "ephemeral" } }] },
+          {
+            role: "user",
+            content: [
+              ...(hasImage
+                ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.media_type, data: image.data } }]
+                : []),
+              { type: "text", text: message || "Here's a photo.", cache_control: { type: "ephemeral" } },
+            ],
+          },
           { role: "system", content: contextNote },
         ],
       });

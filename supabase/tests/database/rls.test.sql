@@ -1,7 +1,19 @@
 -- RLS tests: run with `supabase test db`
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(28);
+
+-- Grants: signed-out users have no table access; chat is read-only for users.
+select is(
+  (select count(*)::int from information_schema.role_table_grants
+   where table_schema = 'public' and grantee = 'anon'),
+  0, 'anon has no table privileges');
+select ok(not has_table_privilege('authenticated', 'public.messages', 'INSERT'),
+  'users cannot write chat messages directly');
+select ok(not has_table_privilege('authenticated', 'public.households', 'INSERT'),
+  'users create households only through create_household()');
+select ok(has_table_privilege('service_role', 'public.messages', 'INSERT'),
+  'the chat function can save messages');
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (as postgres, bypassing RLS)

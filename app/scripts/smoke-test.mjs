@@ -64,7 +64,7 @@ assert.ok(r.error);
 ok('child cannot invite members');
 
 const anon = createClient(url, key, { auth: { persistSession: false } });
-assert.equal((await anon.from('events').select('id')).data.length, 0);
+assert.equal((await anon.from('events').select('id')).error?.code, '42501');
 assert.ok((await anon.rpc('invite_member', { p_nickname: 'x', p_role: 'child' })).error);
 ok('signed-out users see nothing and cannot call RPCs');
 

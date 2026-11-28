@@ -2,7 +2,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 import { useCallback, useRef, useState } from 'react';
 
 import { pickSpeechLocale } from '@/lib/speech-locale';
-import { getVoiceLanguage, phoneLocale } from '@/lib/voice-settings';
+import { getAutoSendMs, getVoiceLanguage, phoneLocale } from '@/lib/voice-settings';
 
 const MESSAGES: Record<string, string> = {
   'not-allowed': 'Allow Microphone and Speech Recognition for Family Agent in Settings to talk instead of typing.',
@@ -20,25 +20,49 @@ const MESSAGES: Record<string, string> = {
  */
 export function useDictation({
   setText,
+  onAutoSend,
   hints = [],
 }: {
   setText: (text: string) => void;
+  /** Called with the full text after the pause set in Settings (if auto-send is on). */
+  onAutoSend?: (text: string) => void;
   /** Unusual words to recognise, e.g. the family's nicknames. */
   hints?: string[];
 }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const base = useRef(''); // text in the box when dictation started
+  const latest = useRef(''); // full text so far, for auto-send
+  const silence = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearSilence = () => {
+    if (silence.current) clearTimeout(silence.current);
+    silence.current = null;
+  };
 
   useSpeechRecognitionEvent('start', () => setListening(true));
-  useSpeechRecognitionEvent('end', () => setListening(false));
+  useSpeechRecognitionEvent('end', () => {
+    setListening(false);
+    clearSilence();
+  });
   useSpeechRecognitionEvent('result', (event) => {
     const spoken = event.results[0]?.transcript?.trim() ?? '';
     if (!spoken) return;
-    setText(base.current ? `${base.current} ${spoken}` : spoken);
+    latest.current = base.current ? `${base.current} ${spoken}` : spoken;
+    setText(latest.current);
+    // Hands-free: once the person pauses long enough, stop listening and send.
+    const wait = getAutoSendMs();
+    if (wait && onAutoSend) {
+      clearSilence();
+      silence.current = setTimeout(() => {
+        silence.current = null;
+        ExpoSpeechRecognitionModule.stop();
+        onAutoSend(latest.current);
+      }, wait);
+    }
   });
   useSpeechRecognitionEvent('error', (event) => {
     setListening(false);
+    clearSilence();
     if (event.error === 'aborted' || event.error === 'no-speech') return; // stopped, or just silence
     setError(MESSAGES[event.error] ?? 'Dictation stopped. Please try again.');
   });
@@ -52,6 +76,7 @@ export function useDictation({
       return;
     }
     base.current = currentText.trim();
+    latest.current = base.current;
     // The phone's locale may be a pair the recognizer doesn't offer (e.g. en-VN): pick a supported one.
     const { locales, installedLocales } = await ExpoSpeechRecognitionModule.getSupportedLocales({}).catch(() => ({
       locales: [] as string[],
@@ -71,7 +96,11 @@ export function useDictation({
     });
   }, [hints]);
 
-  const stop = useCallback(() => ExpoSpeechRecognitionModule.stop(), []);
+  /** Stop listening without sending (tapping stop cancels a pending auto-send). */
+  const stop = useCallback(() => {
+    clearSilence();
+    ExpoSpeechRecognitionModule.stop();
+  }, []);
 
   return { listening, error, start, stop, clearError: () => setError(null) };
 }

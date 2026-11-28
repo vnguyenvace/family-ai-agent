@@ -12,6 +12,9 @@
       "bundleIdentifier": "com.vnguyen.family-ai-agent",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "runtimeVersion": {
+        "policy": "fingerprint"
       }
     },
     "android": {
@@ -79,6 +82,9 @@
         "projectId": "19270ea8-c87d-4f60-beb5-161a58d7517e"
       }
     },
-    "owner": "vnguyen"
+    "owner": "vnguyen",
+    "updates": {
+      "url": "https://u.expo.dev/19270ea8-c87d-4f60-beb5-161a58d7517e"
+    }
   }
 }

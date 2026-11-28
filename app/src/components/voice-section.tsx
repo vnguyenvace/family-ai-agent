@@ -1,7 +1,7 @@
 import { ExpoSpeechRecognitionModule } from 'expo-speech-recognition';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActionSheetIOS, FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorText } from '@/components/form';
@@ -10,7 +10,19 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { pickSpeechLocale } from '@/lib/speech-locale';
-import { getVoiceLanguage, languageName, phoneLocale, setVoiceLanguage } from '@/lib/voice-settings';
+import {
+  AUTO_SEND_OPTIONS,
+  autoSendLabel,
+  getAutoSendMs,
+  getReadAloud,
+  getVoiceLanguage,
+  languageName,
+  phoneLocale,
+  READ_ALOUD_OPTIONS,
+  setAutoSendMs,
+  setReadAloud,
+  setVoiceLanguage,
+} from '@/lib/voice-settings';
 
 type Option = { locale: string | null; name: string; offline: boolean };
 
@@ -21,6 +33,19 @@ export function VoiceSection() {
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Option[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [autoSend, setAutoSend] = useState(() => getAutoSendMs());
+  const [readAloud, setRead] = useState(() => getReadAloud());
+
+  function chooseFrom<T>(title: string, options: { value: T; label: string }[], current: T, apply: (v: T) => void) {
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title,
+        options: [...options.map((o) => (o.value === current ? `✓ ${o.label}` : o.label)), 'Cancel'],
+        cancelButtonIndex: options.length,
+      },
+      (i) => i < options.length && apply(options[i].value),
+    );
+  }
 
   async function openPicker() {
     setError(null);
@@ -66,6 +91,50 @@ export function VoiceSection() {
           </View>
         </ThemedView>
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          chooseFrom(
+            'Send after a pause',
+            AUTO_SEND_OPTIONS.map((ms) => ({ value: ms as number, label: autoSendLabel(ms) })),
+            autoSend,
+            (ms) => {
+              setAutoSendMs(ms);
+              setAutoSend(ms);
+            },
+          )
+        }>
+        <ThemedView type="backgroundElement" style={styles.row}>
+          <ThemedText type="small">Send automatically</ThemedText>
+          <View style={styles.value}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {autoSendLabel(autoSend)}
+            </ThemedText>
+            <SymbolView name="chevron.right" size={12} tintColor={theme.textSecondary} />
+          </View>
+        </ThemedView>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          chooseFrom('Read replies aloud', READ_ALOUD_OPTIONS, readAloud, (v) => {
+            setReadAloud(v);
+            setRead(v);
+          })
+        }>
+        <ThemedView type="backgroundElement" style={styles.row}>
+          <ThemedText type="small">Read replies aloud</ThemedText>
+          <View style={styles.value}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {READ_ALOUD_OPTIONS.find((o) => o.value === readAloud)?.label}
+            </ThemedText>
+            <SymbolView name="chevron.right" size={12} tintColor={theme.textSecondary} />
+          </View>
+        </ThemedView>
+      </Pressable>
+      <ThemedText type="small" themeColor="textSecondary">
+        For hands-free use: tap the mic once, speak, and pause. Tap the mic again to stop without sending.
+      </ThemedText>
       <ErrorText message={error} />
 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>

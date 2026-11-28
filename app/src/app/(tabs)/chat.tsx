@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
+import * as Speech from 'expo-speech';
 import { SymbolView } from 'expo-symbols';
 
 import { ActionCard } from '@/components/action-card';
@@ -23,6 +24,7 @@ import { syncCalendars } from '@/lib/calendar-sync';
 import { type ChatMessage, decideAction, loadChat, streamChat } from '@/lib/chat';
 import { type PickedPhoto, pickPhoto } from '@/lib/photo';
 import { useSession } from '@/lib/session';
+import { getReadAloud, getVoiceLanguage } from '@/lib/voice-settings';
 import { supabase } from '@/lib/supabase';
 
 export default function ChatScreen() {
@@ -40,7 +42,24 @@ export default function ChatScreen() {
   const [confirmingAll, setConfirmingAll] = useState<string | null>(null); // message id
 
   // Speech to text: fills the box as you talk; you still tap send.
-  const dictation = useDictation({ setText: setDraft, hints: names });
+  const usedVoice = useRef(false); // was the message being written dictated?
+  const dictation = useDictation({
+    setText: setDraft,
+    hints: names,
+    onAutoSend: (text) => send(text), // hands-free: sends after the pause set in Settings
+  });
+
+  function startDictation() {
+    Speech.stop(); // don't talk over the person
+    usedVoice.current = true;
+    dictation.start(draft);
+  }
+
+  function readAloud(text: string, viaVoice: boolean) {
+    const mode = getReadAloud();
+    if (mode === 'off' || (mode === 'voice' && !viaVoice) || !text) return;
+    Speech.speak(text, { language: getVoiceLanguage() ?? undefined });
+  }
 
   useEffect(() => {
     // Family nicknames help the recognizer spell unusual names.
@@ -54,9 +73,12 @@ export default function ChatScreen() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function send() {
+  async function send(spoken?: string) {
     if (dictation.listening) dictation.stop();
-    const text = draft.trim();
+    Speech.stop();
+    const viaVoice = usedVoice.current;
+    usedVoice.current = false;
+    const text = (spoken ?? draft).trim();
     if ((!text && !photo) || sending) return;
     const attached = photo;
     const optimistic: ChatMessage = {
@@ -79,6 +101,7 @@ export default function ChatScreen() {
         onStatus: (status) => setLive((l) => ({ ...l, status })),
       });
       setMessages((m) => [reply, ...m.map((x) => (x.id === optimistic.id ? { ...x, pending: false } : x))]);
+      readAloud(reply.text, viaVoice);
     } catch (e) {
       setError((e as Error).message);
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
@@ -242,7 +265,7 @@ export default function ChatScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={dictation.listening ? 'Stop dictation' : 'Dictate a message'}
-              onPress={() => (dictation.listening ? dictation.stop() : dictation.start(draft))}
+              onPress={() => (dictation.listening ? dictation.stop() : startDictation())}
               disabled={sending}
               style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
               <SymbolView
@@ -254,7 +277,7 @@ export default function ChatScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Send"
-              onPress={send}
+              onPress={() => send()}
               disabled={(!draft.trim() && !photo) || sending}
               style={({ pressed }) => [styles.send, { opacity: (!draft.trim() && !photo) || sending || pressed ? 0.4 : 1 }]}>
               <SymbolView name="arrow.up.circle.fill" size={34} tintColor={theme.text} />

@@ -19,6 +19,31 @@ npm run smoke                  # end-to-end onboarding check against local Supab
 npm run ios                    # run in the iOS simulator
 ```
 
+### Chat agent (Edge Function)
+
+```bash
+# supabase/functions/.env (gitignored)
+ANTHROPIC_API_KEY=sk-ant-...
+# CHAT_MODEL=claude-opus-5-5     # optional override, e.g. claude-sonnet-5-5 to cut cost
+
+supabase functions serve --env-file supabase/functions/.env
+deno test --config supabase/functions/_shared/deno.json supabase/functions/_shared/   # unit tests
+cd app && npm run smoke:chat   # end-to-end: auth, limits, privacy, and real replies when a key is set
+```
+
+In production: `supabase secrets set ANTHROPIC_API_KEY=...` then `supabase functions deploy chat`.
+
+How a chat turn works ([chat/index.ts](supabase/functions/chat/index.ts)):
+
+1. `withSupabase({ auth: 'user' })` validates the caller's token (so `verify_jwt` is off in config).
+2. Rate limit: 20 messages per person per 10 minutes.
+3. Context (next 48h of events, homework due in 3 days, open tasks) is read with the caller's
+   RLS-scoped client, so a child's context only ever contains their own items.
+4. Claude gets a frozen, cached system prompt, the last 40 messages as plain text, the new
+   message, and the context as a trailing system note. History never replays thinking blocks,
+   so trimming old turns is always valid.
+5. Both messages are saved; chat history is deleted after 90 days.
+
 After changing the schema: add a migration in `supabase/migrations/`, run
 `supabase db reset`, then `npm run db:types` in `app/`.
 
@@ -35,7 +60,7 @@ After changing the schema: add a migration in `supabase/migrations/`, run
 ## Status
 
 - [x] Phase 1 – Foundations: schema, RLS, tests, login and onboarding
-- [ ] Phase 2 – Chat MVP
+- [x] Phase 2 – Chat MVP
 - [ ] Phase 3 – Read tools
 - [ ] Phase 4 – Write tools with confirmation
 - [ ] Phase 5 – Apple Calendar sync

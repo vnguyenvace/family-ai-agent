@@ -43,7 +43,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "smoke": "node --env-file=.env.local scripts/smoke-test.mjs",
-    "db:types": "supabase gen types typescript --local --schema public > src/lib/database.types.ts"
+    "db:types": "supabase gen types typescript --local --schema public > src/lib/database.types.ts",
+    "smoke:chat": "node --env-file=.env.local scripts/chat-smoke.mjs"
   },
   "private": true
 }

@@ -1,0 +1,61 @@
+// deno test supabase/functions/_shared/agent.test.ts
+import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
+
+import { buildContextNote, extractReply, type StoredMessage, toApiHistory } from "./agent.ts";
+
+const msg = (role: "user" | "assistant", text: string): StoredMessage => ({ role, content: [{ type: "text", text }] });
+
+Deno.test("history keeps the most recent turns and starts with a user turn", () => {
+  const rows = [msg("user", "1"), msg("assistant", "2"), msg("user", "3"), msg("assistant", "4"), msg("user", "5")];
+  const out = toApiHistory(rows, 4); // last 4 starts with an assistant turn -> dropped
+  assertEquals(out.map((m) => m.role), ["user", "assistant", "user"]);
+  assertEquals(out[0].content, [{ type: "text", text: "3" }]);
+});
+
+Deno.test("history drops non-text and empty blocks", () => {
+  const rows = [
+    { role: "user", content: [{ type: "text", text: "hi" }] },
+    // deno-lint-ignore no-explicit-any
+    { role: "assistant", content: [{ type: "thinking", thinking: "x" } as any, { type: "text", text: " " }] },
+  ] as StoredMessage[];
+  assertEquals(toApiHistory(rows).length, 1);
+});
+
+Deno.test("empty history", () => {
+  assertEquals(toApiHistory([]), []);
+  assertEquals(toApiHistory([msg("assistant", "orphan")]), []);
+});
+
+Deno.test("context note lists items in the household timezone", () => {
+  const note = buildContextNote({
+    nickname: "Mia",
+    role: "child",
+    timezone: "Australia/Sydney",
+    now: new Date("2026-11-28T08:00:00Z"), // 7pm Sat in Sydney (AEDT)
+    events: [{
+      title: "Swimming",
+      starts_at: "2026-11-29T06:00:00Z", // 5pm Sun Sydney
+      ends_at: null,
+      all_day: false,
+      location_label: "pool",
+      status: "pending",
+      who: ["Mia"],
+    }],
+    homework: [{ subject: "Maths", description: "p.12", due_date: "2026-11-30", status: "todo", who: "Mia" }],
+    tasks: [],
+  });
+  assertStringIncludes(note, "Talking with: Mia (child)");
+  assertStringIncludes(note, "Sat 28 Nov, 19:00");
+  assertStringIncludes(note, "Sun 29 Nov, 17:00: Swimming at pool (Mia) [awaiting parent approval]");
+  assertStringIncludes(note, "- Mia: Maths – p.12 (due Mon 30 Nov, todo)");
+  assertStringIncludes(note, "Open tasks:\n- none");
+});
+
+Deno.test("reply extraction handles refusals and empty output", () => {
+  assertEquals(extractReply({ stop_reason: "refusal", content: [] }), "Sorry, I can't help with that one. Try asking a parent.");
+  assertEquals(
+    extractReply({ stop_reason: "end_turn", content: [{ type: "text", text: "Hello ", citations: null }, { type: "text", text: "there", citations: null }] }),
+    "Hello there",
+  );
+  assertStringIncludes(extractReply({ stop_reason: "end_turn", content: [] }), "didn't catch");
+});

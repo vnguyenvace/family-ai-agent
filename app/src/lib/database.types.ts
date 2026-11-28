@@ -1,0 +1,340 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "public": {
+          Tables: {
+            "event_members": {
+                  Row: {
+                    "calendar_event_id": string | null,"event_id": string,"member_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "calendar_event_id"?: string | null,"event_id": string,"member_id": string
+                  }
+                  Update: {
+                    "calendar_event_id"?: string | null,"event_id"?: string,"member_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "event_members_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "event_members_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"events": {
+                  Row: {
+                    "all_day": boolean,"created_at": string,"created_by": string | null,"ends_at": string | null,"household_id": string,"id": string,"important": boolean,"location_label": string | null,"parent_calendar_event_id": string | null,"recurrence": string | null,"remind_minutes_before": number | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id": string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"recurrence"?: string | null,"remind_minutes_before"?: number | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                  }
+                  Update: {
+                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id"?: string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"recurrence"?: string | null,"remind_minutes_before"?: number | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "events_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "events_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"family_members": {
+                  Row: {
+                    "auth_user_id": string | null,"calendar_id": string | null,"calendar_name": string | null,"color": string | null,"created_at": string,"household_id": string,"id": string,"invite_code": string | null,"nickname": string,"push_token": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth_user_id"?: string | null,"calendar_id"?: string | null,"calendar_name"?: string | null,"color"?: string | null,"created_at"?: string,"household_id": string,"id"?: string,"invite_code"?: string | null,"nickname": string,"push_token"?: string | null,"role": Database["public"]['Enums']["member_role"],"updated_at"?: string
+                  }
+                  Update: {
+                    "auth_user_id"?: string | null,"calendar_id"?: string | null,"calendar_name"?: string | null,"color"?: string | null,"created_at"?: string,"household_id"?: string,"id"?: string,"invite_code"?: string | null,"nickname"?: string,"push_token"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "family_members_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"homework": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"description": string | null,"due_date": string,"household_id": string,"id": string,"member_id": string,"status": Database["public"]['Enums']["homework_status"],"subject": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_date": string,"household_id": string,"id"?: string,"member_id": string,"status"?: Database["public"]['Enums']["homework_status"],"subject": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_date"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"status"?: Database["public"]['Enums']["homework_status"],"subject"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "homework_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "homework_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "homework_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"households": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"timezone": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"timezone"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"timezone"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"meals": {
+                  Row: {
+                    "date": string,"dish": string,"household_id": string,"id": string,"meal_type": Database["public"]['Enums']["meal_type"],"notes": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date": string,"dish": string,"household_id": string,"id"?: string,"meal_type"?: Database["public"]['Enums']["meal_type"],"notes"?: string | null
+                  }
+                  Update: {
+                    "date"?: string,"dish"?: string,"household_id"?: string,"id"?: string,"meal_type"?: Database["public"]['Enums']["meal_type"],"notes"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "meals_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"messages": {
+                  Row: {
+                    "content": NonNullable<Json>,"created_at": string,"household_id": string,"id": string,"member_id": string,"role": Database["public"]['Enums']["message_role"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content": NonNullable<Json>,"created_at"?: string,"household_id": string,"id"?: string,"member_id": string,"role": Database["public"]['Enums']["message_role"]
+                  }
+                  Update: {
+                    "content"?: NonNullable<Json>,"created_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"role"?: Database["public"]['Enums']["message_role"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "messages_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tasks": {
+                  Row: {
+                    "category": string | null,"created_at": string,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tasks_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "claim_invite":
+{ Args: { "p_code": string }; Returns: string
+                           },
+"create_household":
+{ Args: { "p_name": string,"p_nickname": string,"p_timezone"?: string }; Returns: string
+                           },
+"invite_member":
+{ Args: { "p_nickname": string,"p_role": Database["public"]['Enums']["member_role"] }; Returns: string
+                           },
+"propose_event":
+{ Args: { "p_ends_at"?: string,"p_location_label"?: string,"p_starts_at": string,"p_title": string,"p_type": Database["public"]['Enums']["event_type"] }; Returns: string
+                           },
+"register_push_token":
+{ Args: { "p_token": string }; Returns: undefined
+                           }
+          }
+          Enums: {
+            "event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child","message_role": "user"|"assistant","task_status": "open"|"done"
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "public": {
+          Enums: {
+            "event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
+          }
+        }
+} as const

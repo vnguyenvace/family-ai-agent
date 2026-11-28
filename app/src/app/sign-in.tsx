@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button, ErrorText, Field } from '@/components/form';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { supabase } from '@/lib/supabase';
+
+export default function SignInScreen() {
+  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    const creds = { email: email.trim(), password };
+    if (mode === 'sign-in') {
+      const { error } = await supabase.auth.signInWithPassword(creds);
+      if (error) setError(error.message);
+    } else {
+      const { data, error } = await supabase.auth.signUp(creds);
+      if (error) setError(error.message);
+      else if (!data.session) setNotice('Check your email to confirm your account, then sign in.');
+    }
+    setBusy(false);
+  }
+
+  return (
+    <ThemedView style={styles.flex}>
+      <SafeAreaView style={styles.flex}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.container}>
+          <ThemedText type="title">Family Agent</ThemedText>
+          <ThemedText themeColor="textSecondary">
+            {mode === 'sign-in' ? 'Sign in to your family.' : 'Create your account.'}
+          </ThemedText>
+
+          <Field
+            placeholder="Email"
+            keyboardType="email-address"
+            textContentType="emailAddress"
+            autoComplete="email"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <Field
+            placeholder="Password"
+            secureTextEntry
+            textContentType={mode === 'sign-in' ? 'password' : 'newPassword'}
+            value={password}
+            onChangeText={setPassword}
+            onSubmitEditing={submit}
+          />
+          <ErrorText message={error} />
+          {notice && <ThemedText themeColor="textSecondary">{notice}</ThemedText>}
+
+          <Button title={mode === 'sign-in' ? 'Sign in' : 'Create account'} onPress={submit} busy={busy} />
+          <Button
+            variant="secondary"
+            title={mode === 'sign-in' ? 'New here? Create an account' : 'Have an account? Sign in'}
+            onPress={() => setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in')}
+          />
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.four,
+    gap: Spacing.three,
+  },
+});

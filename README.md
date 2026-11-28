@@ -1,0 +1,43 @@
+# Family AI Agent
+
+A private family assistant for schedules, homework, tasks and meals. See
+[the architecture plan](Family%20AI%20Agent%20–%20Architecture%20Plan.md).
+
+- `app/` – Expo (SDK 58, Expo Router) iOS app
+- `supabase/` – Postgres schema, Row Level Security, tests, Edge Functions
+
+## Local development
+
+```bash
+supabase start                 # API on :54421, Studio on :54423 (ports shifted to avoid other projects)
+supabase test db               # RLS tests (pgTAP)
+
+cd app
+npm install
+# .env.local needs EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY (see `supabase status`)
+npm run smoke                  # end-to-end onboarding check against local Supabase
+npm run ios                    # run in the iOS simulator
+```
+
+After changing the schema: add a migration in `supabase/migrations/`, run
+`supabase db reset`, then `npm run db:types` in `app/`.
+
+## Access model
+
+- A **household** has any number of parents and children.
+- **Parents** see and manage everything in their household.
+- **Children** see only themselves, their own homework and tasks, and events they are
+  attached to (via `event_members`) that are marked `visibility = 'child'`.
+- Children propose events with `propose_event()`; these stay `pending` until a parent approves.
+- Everyone reads only their own chat history. Chat is written by the Edge Function and kept 90 days.
+- New members join with an invite code from `invite_member()` → `claim_invite()`.
+
+## Status
+
+- [x] Phase 1 – Foundations: schema, RLS, tests, login and onboarding
+- [ ] Phase 2 – Chat MVP
+- [ ] Phase 3 – Read tools
+- [ ] Phase 4 – Write tools with confirmation
+- [ ] Phase 5 – Apple Calendar sync
+- [ ] Phase 6 – Push reminders and briefings
+- [ ] Phase 7 – Photo capture and polish

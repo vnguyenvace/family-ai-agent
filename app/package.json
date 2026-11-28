@@ -52,7 +52,8 @@
     "smoke": "node --env-file=.env.local scripts/smoke-test.mjs",
     "db:types": "supabase gen types typescript --local --schema public > src/lib/database.types.ts",
     "smoke:chat": "node --env-file=.env.local scripts/chat-smoke.mjs",
-    "check:ios": "node scripts/check-ios-permissions.mjs"
+    "check:ios": "node scripts/check-ios-permissions.mjs",
+    "demo:seed": "bash scripts/demo.sh"
   },
   "private": true
 }

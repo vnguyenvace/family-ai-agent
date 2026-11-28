@@ -106,6 +106,10 @@ select vault.create_secret('<same random>', 'notify_cron_secret');
 Push tokens need the app linked to an EAS project (`extra.eas.projectId`) and a real iPhone.
 Test locally with `app/scripts/notify-e2e.mjs` (dry-run pushes, one Claude call).
 
+## Demo family
+
+For App Store screenshots and demos: see [docs/DEMO.md](docs/DEMO.md) (`npm run demo:seed` in `app/`).
+
 ## Access model
 
 - A **household** has any number of parents and children.

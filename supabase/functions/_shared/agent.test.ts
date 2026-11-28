@@ -41,6 +41,7 @@ Deno.test("context note lists items in the household timezone", () => {
   const note = buildContextNote({
     nickname: "Mia",
     role: "child",
+    parents: ["Dad"],
     timezone: "Australia/Sydney",
     now: new Date("2026-11-28T08:00:00Z"), // 7pm Sat in Sydney (AEDT)
     events: [{
@@ -56,6 +57,7 @@ Deno.test("context note lists items in the household timezone", () => {
     tasks: [],
   });
   assertStringIncludes(note, "Talking with: Mia (child)");
+  assertStringIncludes(note, "Parents in this family: Dad");
   assertStringIncludes(note, "Today: Saturday, 28 November 2026, 19:00 (Australia/Sydney)");
   assertStringIncludes(note, "Sun 29 Nov, 17:00: Swimming at pool (Mia) [awaiting parent approval]");
   assertStringIncludes(note, "- Mia: Maths – p.12 (due Mon 30 Nov, todo)");

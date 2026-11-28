@@ -88,6 +88,8 @@ export type ContextTask = { title: string; due_at: string | null; category: stri
 export type AgentContext = {
   nickname: string;
   role: "parent" | "child";
+  /** Parents' nicknames, so the agent can say "ask Dad" when talking with a child. */
+  parents: string[];
   timezone: string;
   now: Date;
   events: ContextEvent[];
@@ -109,6 +111,7 @@ function fmt(date: Date, timezone: string, withTime = true) {
 export function buildContextNote(ctx: AgentContext): string {
   const lines: string[] = [];
   lines.push(`Talking with: ${ctx.nickname} (${ctx.role})`);
+  if (ctx.parents.length) lines.push(`Parents in this family: ${ctx.parents.join(", ")}`);
   const today = new Intl.DateTimeFormat("en-GB", {
     timeZone: ctx.timezone, weekday: "long", day: "numeric", month: "long", year: "numeric",
   }).format(ctx.now);

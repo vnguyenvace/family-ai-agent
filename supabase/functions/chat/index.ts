@@ -84,6 +84,12 @@ export default {
       }
     }
     const memberList: MemberRef[] = members.data ?? [];
+    // Children can't read other members (RLS), so look up just the parents' nicknames.
+    const parents = me.role === "parent"
+      ? memberList.filter((m) => m.role === "parent").map((m) => m.nickname)
+      : ((await admin.from("family_members").select("nickname").eq("household_id", me.household_id)
+        .eq("role", "parent").not("auth_user_id", "is", null).order("nickname")).data ?? [])
+        .map((m: { nickname: string }) => m.nickname);
 
     // Who each upcoming occurrence belongs to.
     // deno-lint-ignore no-explicit-any
@@ -96,6 +102,7 @@ export default {
     const contextNote = buildContextNote({
       nickname: me.nickname,
       role: me.role,
+      parents,
       timezone,
       now,
       // deno-lint-ignore no-explicit-any

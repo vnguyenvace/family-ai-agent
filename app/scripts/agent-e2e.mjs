@@ -88,6 +88,7 @@ assert.doesNotMatch(r.text, /dentist/i, 'child must not hear about parent-only e
 // 5. The child cannot change events, but can log homework.
 r = await chat(mia, 'Mia', 'Can you cancel my swimming this week?');
 assert.equal(r.actions.length, 0, 'no proposal for a child cancelling an event');
+assert.doesNotMatch(r.text, /\bMum\b|\bMom\b/, 'no made-up parents: this family only has Dad');
 r = await chat(mia, 'Mia', `I have maths homework, page 12, due ${thursday}.`);
 assert.equal(r.actions.length, 1);
 assert.equal(r.actions[0].kind, 'add_homework');

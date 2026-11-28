@@ -69,6 +69,7 @@ await confirm(dad, r.actions[0]);
 // 2. A parent-only appointment the child must never hear about.
 r = await chat(dad, 'Dad', `Add a dentist appointment for me on ${thursday} at 9am. Parent-only.`);
 assert.equal(r.actions.length, 1);
+assert.doesNotMatch(r.text, /I was wrong|my mistake|wrote "Done"/i, 'app notes must not read as the agent\'s own words');
 await confirm(dad, r.actions[0]);
 
 // 3. A one-off change to a repeating event.
@@ -81,7 +82,7 @@ await confirm(dad, r.actions[0]);
 // 4. The child asks; sees the moved time, never the parent-only event.
 r = await chat(mia, 'Mia', `What have I got on ${thursday}?`);
 assert.match(r.text, /swim/i);
-assert.match(r.text, /4(:00)?\s?(pm|PM)|16:00/);
+assert.match(r.text, /\b4(:00)?\s?(pm|PM|to)|16:00/, "mentions the moved 4pm time");
 assert.doesNotMatch(r.text, /dentist/i, 'child must not hear about parent-only events');
 
 // 5. The child cannot change events, but can log homework.

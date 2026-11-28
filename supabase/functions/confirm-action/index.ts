@@ -79,7 +79,7 @@ export default {
     // Shown in the chat, and part of the history the agent reads next turn.
     const { data: message } = await admin
       .from("messages")
-      .insert({ household_id: me.household_id, member_id: me.id, role: "assistant", content: [{ type: "text", text: note }] })
+      .insert({ household_id: me.household_id, member_id: me.id, role: "assistant", content: [{ type: "text", text: note, source: "app" }] })
       .select("id, role, content, created_at")
       .single();
 

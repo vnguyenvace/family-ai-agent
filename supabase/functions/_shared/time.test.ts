@@ -16,6 +16,10 @@ Deno.test("invalid local times are rejected", () => {
   assertThrows(() => localToUtc("2026-12-03T25:00", SYD));
 });
 
+Deno.test("dates outside the current year show the year", () => {
+  assertEquals(fmtSpan(new Date("2025-12-03T06:00:00Z"), null, SYD), "Wed, 3 Dec 2025, 17:00");
+});
+
 Deno.test("local date and formatting", () => {
   assertEquals(localDate(new Date("2026-12-02T14:00:00Z"), SYD), "2026-12-03");
   assertEquals(addDays("2026-12-31", 1), "2027-01-01");
@@ -29,5 +33,6 @@ Deno.test("local date and formatting", () => {
 Deno.test("repeat helpers", () => {
   assertEquals(isoDays(["TH", "TU", "TH"]), [2, 4]);
   assertEquals(describeRepeat([2, 4], 1, null), "every Tue, Thu");
-  assertEquals(describeRepeat([6], 2, "2027-03-27"), "every Sat (every 2 weeks) until Sat 27 Mar");
+  const nextYear = new Date().getUTCFullYear() + 1;
+  assertEquals(describeRepeat([6], 2, `${nextYear}-03-27`).endsWith(` 27 Mar ${nextYear}`), true, "other years show the year");
 });

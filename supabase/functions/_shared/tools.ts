@@ -23,7 +23,7 @@ type Db = any;
 export type Me = { id: string; household_id: string; nickname: string; role: "parent" | "child" };
 export type MemberRef = { id: string; nickname: string; role: "parent" | "child" };
 
-export type Proposal = { kind: ActionKind; payload: Record<string, unknown>; summary: string };
+export type Proposal = { kind: ActionKind; payload: Record<string, unknown>; summary: string; withdrawn?: boolean };
 export type ToolLog = { tool: string; input: unknown; ok: boolean; error?: string };
 
 export type ToolContext = {
@@ -87,11 +87,18 @@ function checkRange(start: string, end: string) {
 }
 
 function propose(ctx: ToolContext, p: Proposal): string {
-  if (ctx.proposals.length >= MAX_PROPOSALS_PER_TURN) {
+  if (ctx.proposals.filter((x) => !x.withdrawn).length >= MAX_PROPOSALS_PER_TURN) {
     throw new ToolError("Too many changes in one go. Propose the rest after these are confirmed.");
   }
   ctx.proposals.push(p);
-  return `Proposed: ${p.summary}\nThe person sees a confirmation card in the app. It is NOT done until they tap Confirm, so do not say it has been done.`;
+  return `Proposal #${ctx.proposals.length}: ${p.summary}\nThe person sees a confirmation card in the app. It is NOT done until they tap Confirm, so do not say it has been done. If this is wrong, call withdraw_proposal with number ${ctx.proposals.length}.`;
+}
+
+/** Changes are for now or later; a start in the past is almost always a wrong date or year. */
+function requireNotPast(at: Date, ctx: ToolContext, what = "That") {
+  if (at.getTime() < Date.now() - 24 * 3600_000) {
+    throw new ToolError(`${what} is in the past (${fmtSpan(at, null, ctx.timezone)}). Check the date and year against today's date.`);
+  }
 }
 
 type Occurrence = {
@@ -172,7 +179,8 @@ export function buildTools(ctx: ToolContext) {
       name: def.name,
       description: def.description,
       inputSchema: def.inputSchema,
-      strict: true,
+      // Not `strict`: the API caps strict tools at 24 optional parameters in total. Every
+      // input is still validated against the Zod schema before run() is called.
       run: async (input: z.infer<S>) => {
         try {
           const out = await def.run(input);
@@ -326,7 +334,7 @@ export function buildTools(ctx: ToolContext) {
         important: z.boolean().optional().describe("Alert the kids about it (exams, matches)"),
         repeat: z.strictObject({
           days: z.array(z.enum(WEEKDAYS)),
-          every_weeks: z.number().int().optional(),
+          every_weeks: z.number().optional().describe("Whole number of weeks between repeats, default 1"),
           until: date.optional(),
         }).optional(),
       }),
@@ -334,9 +342,10 @@ export function buildTools(ctx: ToolContext) {
         const start = localToUtc(i.start, ctx.timezone);
         const end = i.end ? localToUtc(i.end, ctx.timezone) : null;
         if (end && end <= start) throw new ToolError("end must be after start");
+        requireNotPast(start, ctx, "The start");
         const repeatDays = i.repeat?.days.length ? isoDays(i.repeat.days) : null;
         const everyWeeks = i.repeat?.every_weeks ?? 1;
-        if (everyWeeks < 1 || everyWeeks > 52) throw new ToolError("every_weeks must be between 1 and 52");
+        if (!Number.isInteger(everyWeeks) || everyWeeks < 1 || everyWeeks > 52) throw new ToolError("every_weeks must be a whole number from 1 to 52");
         if (i.repeat?.until && i.repeat.until < i.start.slice(0, 10)) throw new ToolError("repeat.until is before the start");
 
         if (ctx.me.role === "child") {
@@ -402,6 +411,7 @@ export function buildTools(ctx: ToolContext) {
         const duration = ev.ends_at ? Date.parse(ev.ends_at) - oldStart.getTime() : null;
         const newStart = i.start ? localToUtc(i.start, ctx.timezone) : null;
         const newEnd = i.end ? localToUtc(i.end, ctx.timezone) : null;
+        if (newStart) requireNotPast(newStart, ctx, "The new start");
 
         if (i.occurrence_date) {
           if (!ev.repeat_days) throw new ToolError("That event does not repeat; omit occurrence_date to change it.");
@@ -615,7 +625,19 @@ export function buildTools(ctx: ToolContext) {
     }),
   ];
 
-  return [...readTools, ...writeTools];
+  const withdrawTool = tool({
+    name: "withdraw_proposal",
+    description: "Withdraw a proposal you made earlier in this reply (by its number), e.g. because it had a wrong date. The person never sees it.",
+    inputSchema: z.strictObject({ number: z.number().describe("The proposal number from the proposal result") }),
+    run: ({ number }) => {
+      const p = ctx.proposals[number - 1];
+      if (!p || p.withdrawn) throw new ToolError(`There is no active proposal #${number} in this reply`);
+      p.withdrawn = true;
+      return `Withdrawn proposal #${number}: ${p.summary}`;
+    },
+  });
+
+  return [...readTools, ...writeTools, withdrawTool];
 }
 
 /** Today's local date, for tests and the context note. */

@@ -63,7 +63,7 @@ Deno.test("parent adds a weekly event; occurrences expand", async () => {
     title: "Swimming", type: "sport", start: `${thu}T17:00`, end: `${thu}T18:00`, location: "pool",
     members: ["mia"], repeat: { days: ["TH"], until: addDays(thu, 35) },
   });
-  assertStringIncludes(out, "Proposed: Add “Swimming”");
+  assertMatch(out, /^Proposal #1: Add “Swimming”/);
   assertStringIncludes(out, "for Mia, every Thu until");
   assertEquals((await p("list_schedule", { start_date: thu, end_date: thirdThu })).includes("Swimming"), false,
     "nothing is written before confirmation");
@@ -179,4 +179,22 @@ Deno.test("bad input comes back as a helpful error, not a crash", async () => {
     "end must be after start",
   );
   assert(P.log.some((l) => !l.ok), "failed calls are logged");
+});
+
+Deno.test("a start in the past (e.g. the wrong year) is rejected with a hint", async () => {
+  const lastYear = `${Number(thu.slice(0, 4)) - 1}${thu.slice(4)}`;
+  const out = await p("create_event", { title: "Swimming", type: "sport", start: `${lastYear}T17:00`, members: ["Mia"] });
+  assertStringIncludes(out, "is in the past");
+  assertStringIncludes(out, lastYear.slice(0, 4), "the error shows the year so the mistake is visible");
+});
+
+Deno.test("the agent can withdraw its own proposal within a reply", async () => {
+  const ctx = await contextFor(parent);
+  const t = tools(ctx);
+  const first = await t("add_task", { title: "Buy goggles" });
+  assertStringIncludes(first, "Proposal #1");
+  assertStringIncludes(await t("withdraw_proposal", { number: 1 }), "Withdrawn proposal #1");
+  assertStringIncludes(await t("withdraw_proposal", { number: 1 }), "no active proposal #1");
+  await t("add_task", { title: "Buy swim goggles" });
+  assertEquals(ctx.proposals.filter((x) => !x.withdrawn).map((x) => x.summary), ["Add task “Buy swim goggles”"]);
 });

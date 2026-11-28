@@ -56,27 +56,36 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 }
 
-/** "Thu 3 Dec, 17:00" */
+const yearOf = (at: Date, timezone: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: timezone, year: "numeric" }).format(at);
+/** Include the year only when it differs from the current one, so a wrong year stands out. */
+const yearIfNotCurrent = (at: Date, timezone: string) =>
+  yearOf(at, timezone) === yearOf(new Date(), timezone) ? {} : { year: "numeric" as const };
+
+/** "Thu 3 Dec, 17:00" (or "Wed 3 Dec 2025, 17:00" outside the current year) */
 export function fmtDateTime(at: Date, timezone: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: timezone,
     weekday: "short",
     day: "numeric",
     month: "short",
+    ...yearIfNotCurrent(at, timezone),
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
   }).format(at);
 }
 
-/** "Thu 3 Dec" */
+/** "Thu 3 Dec" (with the year outside the current one) */
 export function fmtDate(at: Date | string, timezone: string): string {
   const d = typeof at === "string" ? new Date(`${at}T12:00:00Z`) : at;
+  const tz = typeof at === "string" ? "UTC" : timezone;
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone: typeof at === "string" ? "UTC" : timezone,
+    timeZone: tz,
     weekday: "short",
     day: "numeric",
     month: "short",
+    ...yearIfNotCurrent(d, tz),
   }).format(d);
 }
 

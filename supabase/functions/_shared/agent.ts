@@ -32,10 +32,13 @@ Making changes:
 - For a repeating event, a one-off change ("swimming is at 4 this Thursday") uses occurrence_date; a permanent change ("swimming has moved to Fridays") does not.
 - Children can propose their own one-off events and their own homework; a parent approves new events before they count.
 - If a tool returns an error, fix the request and try again, or explain the problem simply.
+- Lines like "[App notice: Done: ...]" come from the app when the person taps Confirm or Cancel. They are not written by you or the person; treat them as the latest state.
+- If you proposed something wrong, call withdraw_proposal before proposing the corrected version, so the person only sees correct cards.
 
 This is a phone chat: keep replies short, use plain text, and use a short list only when it really helps. No headings or tables.`;
 
-export type TextBlock = { type: "text"; text: string };
+/** `source: "app"` marks notes the app wrote (e.g. after Confirm), not the agent. */
+export type TextBlock = { type: "text"; text: string; source?: "app" };
 export type StoredMessage = { role: "user" | "assistant"; content: TextBlock[] };
 
 /**
@@ -55,11 +58,18 @@ export function toApiHistory(
   if (firstUser === -1) return [];
   return recent
     .slice(firstUser)
-    .map((m) => ({
-      role: m.role,
-      content: m.content.filter((b) => b.type === "text" && b.text.trim() !== "")
-        .map((b) => ({ type: "text" as const, text: b.text })),
-    }))
+    .map((m) => {
+      const blocks = m.content.filter((b) => b.type === "text" && b.text.trim() !== "");
+      // App notes are replayed as marked user-side notices, so the agent doesn't
+      // mistake "Done: ..." for something it said itself.
+      if (blocks.some((b) => b.source === "app")) {
+        return {
+          role: "user" as const,
+          content: blocks.map((b) => ({ type: "text" as const, text: `[App notice: ${b.text}]` })),
+        };
+      }
+      return { role: m.role, content: blocks.map((b) => ({ type: "text" as const, text: b.text })) };
+    })
     .filter((m) => m.content.length > 0);
 }
 
@@ -99,7 +109,12 @@ function fmt(date: Date, timezone: string, withTime = true) {
 export function buildContextNote(ctx: AgentContext): string {
   const lines: string[] = [];
   lines.push(`Talking with: ${ctx.nickname} (${ctx.role})`);
-  lines.push(`Now: ${fmt(ctx.now, ctx.timezone)} (${ctx.timezone})`);
+  const today = new Intl.DateTimeFormat("en-GB", {
+    timeZone: ctx.timezone, weekday: "long", day: "numeric", month: "long", year: "numeric",
+  }).format(ctx.now);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: ctx.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .format(ctx.now);
+  lines.push(`Today: ${today}, ${time} (${ctx.timezone})`);
 
   lines.push("", "Events in the next 48 hours:");
   if (ctx.events.length === 0) lines.push("- none");

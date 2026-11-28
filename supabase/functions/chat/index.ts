@@ -181,10 +181,11 @@ export default {
     if (replyError) console.error("save reply failed", replyError);
 
     let actions: unknown[] = [];
-    if (toolCtx.proposals.length) {
+    const activeProposals = toolCtx.proposals.filter((p) => !p.withdrawn);
+    if (activeProposals.length) {
       const { data, error: actionsError } = await admin
         .from("pending_actions")
-        .insert(toolCtx.proposals.map((p) => ({
+        .insert(activeProposals.map((p) => ({
           household_id: me.household_id,
           member_id: me.id,
           message_id: saved?.id ?? null,

@@ -21,6 +21,17 @@ Deno.test("history drops non-text and empty blocks", () => {
   assertEquals(toApiHistory(rows).length, 1);
 });
 
+Deno.test("app notes are replayed as marked notices, not as the agent's words", () => {
+  const rows: StoredMessage[] = [
+    msg("user", "Add swimming"),
+    msg("assistant", "Tap Confirm to add it."),
+    { role: "assistant", content: [{ type: "text", text: "Done: Add Swimming", source: "app" }] },
+    msg("user", "Thanks"),
+  ];
+  const out = toApiHistory(rows);
+  assertEquals(out[2], { role: "user", content: [{ type: "text", text: "[App notice: Done: Add Swimming]" }] });
+});
+
 Deno.test("empty history", () => {
   assertEquals(toApiHistory([]), []);
   assertEquals(toApiHistory([msg("assistant", "orphan")]), []);
@@ -45,7 +56,7 @@ Deno.test("context note lists items in the household timezone", () => {
     tasks: [],
   });
   assertStringIncludes(note, "Talking with: Mia (child)");
-  assertStringIncludes(note, "Sat 28 Nov, 19:00");
+  assertStringIncludes(note, "Today: Saturday, 28 November 2026, 19:00 (Australia/Sydney)");
   assertStringIncludes(note, "Sun 29 Nov, 17:00: Swimming at pool (Mia) [awaiting parent approval]");
   assertStringIncludes(note, "- Mia: Maths – p.12 (due Mon 30 Nov, todo)");
   assertStringIncludes(note, "Open tasks:\n- none");

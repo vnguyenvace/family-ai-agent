@@ -46,7 +46,7 @@ export default function FamilyScreen() {
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle">{isParent ? 'Family' : 'Me'}</ThemedText>
 
           {members.map((m) => (

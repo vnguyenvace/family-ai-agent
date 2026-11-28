@@ -142,6 +142,7 @@ export default function ChatScreen() {
               keyExtractor={(m) => m.id}
               contentContainerStyle={styles.list}
               keyboardDismissMode="interactive"
+              keyboardShouldPersistTaps="handled" // Confirm/Cancel work on the first tap while the keyboard is up
               ListHeaderComponent={
                 sending ? (
                   <View style={[styles.bubble, styles.assistant, { backgroundColor: theme.backgroundElement }]}>

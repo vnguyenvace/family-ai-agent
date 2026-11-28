@@ -16,10 +16,12 @@ import { ActionCard } from '@/components/action-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useDictation } from '@/hooks/use-dictation';
 import { useTheme } from '@/hooks/use-theme';
 import { syncCalendars } from '@/lib/calendar-sync';
 import { type ChatMessage, decideAction, loadChat, sendChat } from '@/lib/chat';
 import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
 export default function ChatScreen() {
   const theme = useTheme();
@@ -30,6 +32,15 @@ export default function ChatScreen() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null); // action id
+  const [names, setNames] = useState<string[]>([]);
+
+  // Speech to text: fills the box as you talk; you still tap send.
+  const dictation = useDictation({ setText: setDraft, hints: names });
+
+  useEffect(() => {
+    // Family nicknames help the recognizer spell unusual names.
+    supabase.from('family_members').select('nickname').then(({ data }) => setNames((data ?? []).map((m) => m.nickname)));
+  }, []);
 
   useEffect(() => {
     loadChat()
@@ -39,6 +50,7 @@ export default function ChatScreen() {
   }, []);
 
   async function send() {
+    if (dictation.listening) dictation.stop();
     const text = draft.trim();
     if (!text || sending) return;
     const optimistic: ChatMessage = {
@@ -146,18 +158,30 @@ export default function ChatScreen() {
             />
           )}
 
-          {error && <ThemedText style={styles.error}>{error}</ThemedText>}
+          {(error ?? dictation.error) && <ThemedText style={styles.error}>{error ?? dictation.error}</ThemedText>}
 
           <View style={styles.composer}>
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder="Message"
+              placeholder={dictation.listening ? 'Listening…' : 'Message'}
               placeholderTextColor={theme.textSecondary}
               multiline
               maxLength={4000}
               style={[styles.input, { backgroundColor: theme.backgroundElement, color: theme.text }]}
             />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={dictation.listening ? 'Stop dictation' : 'Dictate a message'}
+              onPress={() => (dictation.listening ? dictation.stop() : dictation.start(draft))}
+              disabled={sending}
+              style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
+              <SymbolView
+                name={dictation.listening ? 'stop.circle.fill' : 'mic.circle.fill'}
+                size={34}
+                tintColor={dictation.listening ? '#D93025' : theme.textSecondary}
+              />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Send"

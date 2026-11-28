@@ -45,7 +45,14 @@
           "calendarPermission": "Family Agent keeps the family calendars on this phone up to date with your family's schedule."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Family Agent uses the microphone so you can talk to the assistant instead of typing.",
+          "speechRecognitionPermission": "Family Agent turns your speech into text in the chat box. You can check it before sending."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

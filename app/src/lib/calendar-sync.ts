@@ -66,7 +66,7 @@ async function ensurePermission(): Promise<void> {
   let perm = await getCalendarPermissions();
   if (!perm.granted && perm.canAskAgain) perm = await requestCalendarPermissions();
   if (!perm.granted) {
-    throw new Error('Calendar access is off. Turn it on in Settings → Family Agent → Calendars (Full Access).');
+    throw new Error('Calendar access is off. Turn it on in Settings → nBOT → Calendars (Full Access).');
   }
 }
 

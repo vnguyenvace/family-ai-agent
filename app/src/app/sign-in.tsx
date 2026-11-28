@@ -38,7 +38,7 @@ export default function SignInScreen() {
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.container}>
-          <ThemedText type="title">Family Agent</ThemedText>
+          <ThemedText type="title">nBOT</ThemedText>
           <ThemedText themeColor="textSecondary">
             {mode === 'sign-in' ? 'Sign in to your family.' : 'Create your account.'}
           </ThemedText>

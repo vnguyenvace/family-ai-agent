@@ -19,7 +19,7 @@ export function pickPhoto(): Promise<PickedPhoto | null> {
           let result: ImagePicker.ImagePickerResult;
           if (index === 0) {
             const perm = await ImagePicker.requestCameraPermissionsAsync();
-            if (!perm.granted) throw new Error('Allow Camera for Family Agent in Settings to take a photo.');
+            if (!perm.granted) throw new Error('Allow Camera for nBOT in Settings to take a photo.');
             result = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 });
           } else {
             result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });

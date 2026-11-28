@@ -130,7 +130,7 @@ Test locally with `app/scripts/notify-e2e.mjs` (dry-run pushes, one Claude call)
 
 - [ ] **Voice assistant ("call a name and it answers").** iOS only lets Siri listen for a wake word
   in the background, so:
-  1. **Siri App Intent first:** "Hey Siri, ask Family Agent what's on today". Siri passes the words
+  1. **Siri App Intent first:** "Hey Siri, ask nBOT what's on today". Siri passes the words
      to the chat agent and speaks the reply; works locked, in CarPlay, on AirPods and HomePod.
      Changes still need a tap in the app. Needs a small native Swift piece (Expo config plugin),
      secure token sharing with the intent, and the EAS development build on a real iPhone. ~1–2 days.

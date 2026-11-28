@@ -2,8 +2,12 @@
 // iOS crashes an app that asks for a permission without its usage text.
 // Run after `npx expo prebuild --platform ios --clean`.
 import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
 
-const PLIST = 'ios/FamilyAgent/Info.plist';
+// The iOS target folder is named after the app (e.g. ios/nBOT), so find it.
+const target = readdirSync('ios').find((d) => existsSync(`ios/${d}/Info.plist`));
+if (!target) throw new Error('No ios/<App>/Info.plist found: run `npx expo prebuild --platform ios --clean` first.');
+const PLIST = `ios/${target}/Info.plist`;
 const REQUIRED = {
   NSCalendarsFullAccessUsageDescription: 'calendar sync',
   NSMicrophoneUsageDescription: 'mic button',

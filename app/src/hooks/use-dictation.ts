@@ -5,7 +5,7 @@ import { pickSpeechLocale } from '@/lib/speech-locale';
 import { getAutoSendMs, getVoiceLanguage, phoneLocale } from '@/lib/voice-settings';
 
 const MESSAGES: Record<string, string> = {
-  'not-allowed': 'Allow Microphone and Speech Recognition for Family Agent in Settings to talk instead of typing.',
+  'not-allowed': 'Allow Microphone and Speech Recognition for nBOT in Settings to talk instead of typing.',
   'service-not-allowed': 'Speech recognition is turned off on this phone (Settings → Screen Time → Content & Privacy).',
   'language-not-supported': "Speech recognition isn't available for this phone's language.",
   'audio-capture': "Couldn't use the microphone. Is another app using it?",

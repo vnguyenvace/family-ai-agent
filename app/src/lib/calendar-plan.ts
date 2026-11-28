@@ -70,7 +70,7 @@ export type Plan = {
   unchanged: number;
 };
 
-const NOTES = 'Managed by the Family Agent app. Changes made here will be overwritten.';
+const NOTES = 'Managed by the nBOT app. Changes made here will be overwritten.';
 const linkKey = (l: { target: string; event_id: string; occurrence_date: string }) =>
   `${l.target}|${l.event_id}|${l.occurrence_date}`;
 

@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Family Agent",
+    "name": "nBOT",
     "slug": "family-ai-agent",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/app-icon.png",
     "scheme": "familyagent",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/app-icon.png",
       "bundleIdentifier": "com.vnguyen.family-ai-agent",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -48,23 +48,23 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Family Agent keeps the family calendars on this phone up to date with your family's schedule."
+          "calendarPermission": "nBOT keeps the family calendars on this phone up to date with your family's schedule."
         }
       ],
       "expo-notifications",
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Family Agent uses the microphone so you can talk to the assistant instead of typing.",
-          "speechRecognitionPermission": "Family Agent turns your speech into text in the chat box. You can check it before sending."
+          "microphonePermission": "nBOT uses the microphone so you can talk to the assistant instead of typing.",
+          "speechRecognitionPermission": "nBOT turns your speech into text in the chat box. You can check it before sending."
         }
       ],
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Family Agent uses the camera so you can photograph school notices and fixture lists for the assistant to read.",
-          "photosPermission": "Family Agent lets you pick a photo of a notice or timetable for the assistant to read.",
-          "microphonePermission": "Family Agent uses the microphone so you can talk to the assistant instead of typing."
+          "cameraPermission": "nBOT uses the camera so you can photograph school notices and fixture lists for the assistant to read.",
+          "photosPermission": "nBOT lets you pick a photo of a notice or timetable for the assistant to read.",
+          "microphonePermission": "nBOT uses the microphone so you can talk to the assistant instead of typing."
         }
       ]
     ],

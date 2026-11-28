@@ -27,7 +27,7 @@ export async function registerForPush(): Promise<{ status: PushStatus; reason?: 
 
   let perm = await Notifications.getPermissionsAsync();
   if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
-  if (!perm.granted) return { status: 'denied', reason: 'Notifications are off for Family Agent in Settings.' };
+  if (!perm.granted) return { status: 'denied', reason: 'Notifications are off for nBOT in Settings.' };
 
   const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
   const { error } = await supabase.rpc('register_push_token', { p_token: token });

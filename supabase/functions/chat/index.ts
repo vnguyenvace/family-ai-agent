@@ -1,6 +1,7 @@
-// POST /functions/v1/chat  { "message": "..." }  ->  { "reply": MessageRow }
-// Called from the app with the signed-in user's token. Reads go through the
-// user's RLS-scoped client; chat history is written with the admin client.
+// POST /functions/v1/chat  { "message": "..." }  ->  { "reply": MessageRow, "actions": ActionRow[] }
+// Called from the app with the signed-in user's token. Reads and tools use the
+// user's RLS-scoped client; chat history, proposals and the audit log are written
+// with the admin client.
 import "@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { withSupabase } from "@supabase/server";
@@ -14,9 +15,11 @@ import {
   SYSTEM_PROMPT,
   toApiHistory,
 } from "../_shared/agent.ts";
+import { buildTools, type Me, type MemberRef, type ToolContext } from "../_shared/tools.ts";
 
 const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-opus-5-5";
 const RATE_LIMIT = { messages: 20, windowMinutes: 10 };
+const MAX_TOOL_ITERATIONS = 8;
 const HOUR = 60 * 60 * 1000;
 
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY from function secrets
@@ -35,12 +38,15 @@ export default {
     const db = ctx.supabase; // RLS as the caller
     const admin = ctx.supabaseAdmin;
 
-    const { data: me } = await db
+    const { data: meRow } = await db
       .from("family_members")
       .select("id, household_id, nickname, role, households(timezone)")
       .eq("auth_user_id", ctx.userClaims!.id)
       .maybeSingle();
-    if (!me) return error(403, "Join a household first");
+    if (!meRow) return error(403, "Join a household first");
+    const me: Me = { id: meRow.id, household_id: meRow.household_id, nickname: meRow.nickname, role: meRow.role };
+    // deno-lint-ignore no-explicit-any
+    const timezone: string = (meRow.households as any)?.timezone ?? "UTC";
 
     // Rate limit per person.
     const since = new Date(Date.now() - RATE_LIMIT.windowMinutes * 60 * 1000).toISOString();
@@ -55,18 +61,15 @@ export default {
     }
 
     const now = new Date();
-    const in48h = new Date(now.getTime() + 48 * HOUR).toISOString();
+    const in48h = new Date(now.getTime() + 48 * HOUR);
     const in3days = new Date(now.getTime() + 72 * HOUR).toISOString().slice(0, 10);
 
-    // History and context, all filtered by RLS for this person.
-    const [history, events, homework, tasks] = await Promise.all([
+    // History, members and the 48-hour snapshot, all filtered by RLS for this person.
+    const [history, members, occurrences, homework, tasks] = await Promise.all([
       db.from("messages").select("role, content").eq("member_id", me.id)
         .order("created_at", { ascending: false }).limit(40),
-      db.from("events")
-        .select("title, starts_at, ends_at, all_day, location_label, status, event_members(family_members(nickname))")
-        .neq("status", "rejected")
-        .gte("starts_at", now.toISOString()).lt("starts_at", in48h)
-        .order("starts_at").limit(30),
+      db.from("family_members").select("id, nickname, role").not("auth_user_id", "is", null).order("nickname"),
+      db.rpc("event_occurrences", { p_from: now.toISOString(), p_to: in48h.toISOString() }),
       db.from("homework")
         .select("subject, description, due_date, status, family_members!homework_member_id_fkey(nickname)")
         .neq("status", "done").lte("due_date", in3days)
@@ -74,74 +77,86 @@ export default {
       db.from("tasks").select("title, due_at, category, owner_id")
         .eq("status", "open").order("due_at", { nullsFirst: false }).limit(30),
     ]);
-    for (const r of [history, events, homework, tasks]) {
+    for (const r of [history, members, occurrences, homework, tasks]) {
       if (r.error) {
         console.error("context query failed", r.error);
         return error(500, "Could not load your family data");
       }
     }
+    const memberList: MemberRef[] = members.data ?? [];
 
-    // A parent's own tasks and unassigned family tasks; a child only sees their own anyway.
-    const myTasks = (tasks.data ?? []).filter((t) => t.owner_id === me.id || t.owner_id === null);
-
+    // Who each upcoming occurrence belongs to.
     // deno-lint-ignore no-explicit-any
-    const household = me.households as any;
+    const eventIds = [...new Set((occurrences.data ?? []).map((o: any) => o.event_id))];
+    const { data: links } = eventIds.length
+      ? await db.from("event_members").select("event_id, member_id").in("event_id", eventIds)
+      : { data: [] };
+    const nick = (id: string) => memberList.find((m) => m.id === id)?.nickname;
+
     const contextNote = buildContextNote({
       nickname: me.nickname,
       role: me.role,
-      timezone: household?.timezone ?? "UTC",
+      timezone,
       now,
       // deno-lint-ignore no-explicit-any
-      events: (events.data ?? []).map((e: any): ContextEvent => ({
-        ...e,
-        who: (e.event_members ?? []).map((m: any) => m.family_members?.nickname).filter(Boolean),
+      events: (occurrences.data ?? []).map((o: any): ContextEvent => ({
+        ...o,
+        // deno-lint-ignore no-explicit-any
+        who: (links ?? []).filter((l: any) => l.event_id === o.event_id).map((l: any) => nick(l.member_id)).filter(Boolean),
       })),
       // deno-lint-ignore no-explicit-any
       homework: (homework.data ?? []).map((h: any) => ({ ...h, who: h.family_members?.nickname ?? "?" })),
-      tasks: myTasks,
+      // A parent's own tasks and unassigned family tasks; a child only sees their own anyway.
+      // deno-lint-ignore no-explicit-any
+      tasks: (tasks.data ?? []).filter((t: any) => t.owner_id === me.id || t.owner_id === null),
     });
 
-    const userContent = [{ type: "text" as const, text: message }];
     const { error: saveError } = await admin.from("messages").insert({
       household_id: me.household_id,
       member_id: me.id,
       role: "user",
-      content: userContent,
+      content: [{ type: "text", text: message }],
     });
     if (saveError) {
       console.error("save user message failed", saveError);
       return error(500, "Could not save your message");
     }
 
+    const toolCtx: ToolContext = { db, me, timezone, members: memberList, proposals: [], log: [] };
     const rows = ((history.data ?? []) as StoredMessage[]).reverse();
 
     let reply: string;
     try {
-      const response = await anthropic.beta.messages
-        .stream({
-          model: MODEL,
-          max_tokens: 16000,
-          output_config: { effort: "low" }, // chat: short answers, low latency
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default", // a policy decline is retried on Anthropic's recommended model
-          system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-          messages: [
-            ...toApiHistory(rows),
-            { role: "user", content: [{ type: "text", text: message, cache_control: { type: "ephemeral" } }] },
-            { role: "system", content: contextNote },
-          ],
-        })
-        .finalMessage();
+      const final = await anthropic.beta.messages.toolRunner({
+        model: MODEL,
+        max_tokens: 16000,
+        max_iterations: MAX_TOOL_ITERATIONS,
+        output_config: { effort: "low" }, // chat: short answers, low latency
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default", // a policy decline is retried on Anthropic's recommended model
+        tools: buildTools(toolCtx),
+        system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+        messages: [
+          ...toApiHistory(rows),
+          { role: "user", content: [{ type: "text", text: message, cache_control: { type: "ephemeral" } }] },
+          { role: "system", content: contextNote },
+        ],
+      });
 
-      reply = extractReply(response);
+      reply = final.stop_reason === "tool_use"
+        ? "That took more steps than I can do at once. Could you break it into smaller requests?"
+        : extractReply(final);
       console.log(JSON.stringify({
         event: "chat",
         member: me.id,
-        model: response.model,
-        stop_reason: response.stop_reason,
-        usage: response.usage,
+        model: final.model,
+        stop_reason: final.stop_reason,
+        tools: toolCtx.log.map((l) => `${l.tool}:${l.ok ? "ok" : "error"}`),
+        proposals: toolCtx.proposals.length,
+        usage: final.usage,
       }));
     } catch (err) {
+      await logTools(admin, me, toolCtx);
       if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError) {
         console.error("claude busy", err.status, err.message);
         return error(503, "The assistant is busy right now. Please try again in a minute.");
@@ -165,8 +180,41 @@ export default {
       .single();
     if (replyError) console.error("save reply failed", replyError);
 
+    let actions: unknown[] = [];
+    if (toolCtx.proposals.length) {
+      const { data, error: actionsError } = await admin
+        .from("pending_actions")
+        .insert(toolCtx.proposals.map((p) => ({
+          household_id: me.household_id,
+          member_id: me.id,
+          message_id: saved?.id ?? null,
+          kind: p.kind,
+          payload: p.payload,
+          summary: p.summary,
+        })))
+        .select("id, message_id, kind, summary, status, error, created_at");
+      if (actionsError) console.error("save proposals failed", actionsError);
+      actions = data ?? [];
+    }
+    await logTools(admin, me, toolCtx);
+
     return Response.json({
       reply: saved ?? { id: crypto.randomUUID(), role: "assistant", content: [{ type: "text", text: reply }], created_at: new Date().toISOString() },
+      actions,
     });
   }),
 };
+
+// deno-lint-ignore no-explicit-any
+async function logTools(admin: any, me: Me, toolCtx: ToolContext) {
+  if (!toolCtx.log.length) return;
+  const { error } = await admin.from("tool_calls").insert(toolCtx.log.map((l) => ({
+    household_id: me.household_id,
+    member_id: me.id,
+    tool: l.tool,
+    input: l.input,
+    ok: l.ok,
+    error: l.error ?? null,
+  })));
+  if (error) console.error("tool log failed", error);
+}

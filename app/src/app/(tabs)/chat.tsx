@@ -12,11 +12,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 
+import { ActionCard } from '@/components/action-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { type ChatMessage, loadChat, sendChat } from '@/lib/chat';
+import { type ChatMessage, decideAction, loadChat, sendChat } from '@/lib/chat';
 import { useSession } from '@/lib/session';
 
 export default function ChatScreen() {
@@ -27,6 +28,7 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState<string | null>(null); // action id
 
   useEffect(() => {
     loadChat()
@@ -44,6 +46,7 @@ export default function ChatScreen() {
       text,
       created_at: new Date().toISOString(),
       pending: true,
+      actions: [],
     };
     setMessages((m) => [optimistic, ...m]);
     setDraft('');
@@ -58,6 +61,25 @@ export default function ChatScreen() {
       setDraft(text); // let them retry without retyping
     } finally {
       setSending(false);
+    }
+  }
+
+  async function decide(actionId: string, decision: 'confirm' | 'cancel') {
+    setDeciding(actionId);
+    setError(null);
+    try {
+      const { action, note } = await decideAction(actionId, decision);
+      setMessages((m) => {
+        const updated = m.map((msg) => ({
+          ...msg,
+          actions: msg.actions.map((a) => (a.id === action.id ? action : a)),
+        }));
+        return note ? [note, ...updated] : updated;
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDeciding(null);
     }
   }
 
@@ -100,17 +122,20 @@ export default function ChatScreen() {
                 </View>
               }
               renderItem={({ item }) => (
-                <View
-                  style={[
-                    styles.bubble,
-                    item.role === 'user'
-                      ? [styles.user, { backgroundColor: theme.text }]
-                      : [styles.assistant, { backgroundColor: theme.backgroundElement }],
-                    item.pending && { opacity: 0.6 },
-                  ]}>
-                  <ThemedText style={item.role === 'user' ? { color: theme.background } : undefined} selectable>
-                    {item.text}
-                  </ThemedText>
+                <View style={[styles.item, item.role === 'user' ? styles.user : styles.assistant]}>
+                  <View
+                    style={[
+                      styles.bubble,
+                      { backgroundColor: item.role === 'user' ? theme.text : theme.backgroundElement },
+                      item.pending && { opacity: 0.6 },
+                    ]}>
+                    <ThemedText style={item.role === 'user' ? { color: theme.background } : undefined} selectable>
+                      {item.text}
+                    </ThemedText>
+                  </View>
+                  {item.actions.map((a) => (
+                    <ActionCard key={a.id} action={a} busy={deciding === a.id} onDecide={(d) => decide(a.id, d)} />
+                  ))}
                 </View>
               )}
             />
@@ -146,7 +171,8 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.two, flexGrow: 1 },
-  bubble: { maxWidth: '85%', paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: 18 },
+  item: { maxWidth: '85%', gap: Spacing.two },
+  bubble: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: 18 },
   user: { alignSelf: 'flex-end' },
   assistant: { alignSelf: 'flex-start' },
   // Inverted list: flip the empty state back the right way up.

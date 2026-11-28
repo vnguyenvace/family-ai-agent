@@ -31,16 +31,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"events": {
+                },"event_overrides": {
                   Row: {
-                    "all_day": boolean,"created_at": string,"created_by": string | null,"ends_at": string | null,"household_id": string,"id": string,"important": boolean,"location_label": string | null,"parent_calendar_event_id": string | null,"recurrence": string | null,"remind_minutes_before": number | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
+                    "cancelled": boolean,"ends_at": string | null,"event_id": string,"location_label": string | null,"occurrence_date": string,"starts_at": string | null,"title": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id": string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"recurrence"?: string | null,"remind_minutes_before"?: number | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "cancelled"?: boolean,"ends_at"?: string | null,"event_id": string,"location_label"?: string | null,"occurrence_date": string,"starts_at"?: string | null,"title"?: string | null
                   }
                   Update: {
-                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id"?: string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"recurrence"?: string | null,"remind_minutes_before"?: number | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "cancelled"?: boolean,"ends_at"?: string | null,"event_id"?: string,"location_label"?: string | null,"occurrence_date"?: string,"starts_at"?: string | null,"title"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "event_overrides_event_id_fkey"
+      columns: ["event_id"]
+isOneToOne: false
+      referencedRelation: "events"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"events": {
+                  Row: {
+                    "all_day": boolean,"created_at": string,"created_by": string | null,"ends_at": string | null,"household_id": string,"id": string,"important": boolean,"location_label": string | null,"parent_calendar_event_id": string | null,"remind_minutes_before": number | null,"repeat_days": (number)[] | null,"repeat_every_weeks": number,"repeat_until": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id": string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"remind_minutes_before"?: number | null,"repeat_days"?: (number)[] | null,"repeat_every_weeks"?: number,"repeat_until"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                  }
+                  Update: {
+                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id"?: string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"remind_minutes_before"?: number | null,"repeat_days"?: (number)[] | null,"repeat_every_weeks"?: number,"repeat_until"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Relationships: [
                     {
@@ -169,6 +189,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pending_actions": {
+                  Row: {
+                    "created_at": string,"error": string | null,"household_id": string,"id": string,"kind": string,"member_id": string,"message_id": string | null,"payload": NonNullable<Json>,"resolved_at": string | null,"status": Database["public"]['Enums']["action_status"],"summary": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"error"?: string | null,"household_id": string,"id"?: string,"kind": string,"member_id": string,"message_id"?: string | null,"payload": NonNullable<Json>,"resolved_at"?: string | null,"status"?: Database["public"]['Enums']["action_status"],"summary": string
+                  }
+                  Update: {
+                    "created_at"?: string,"error"?: string | null,"household_id"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"message_id"?: string | null,"payload"?: NonNullable<Json>,"resolved_at"?: string | null,"status"?: Database["public"]['Enums']["action_status"],"summary"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pending_actions_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pending_actions_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pending_actions_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"tasks": {
                   Row: {
                     "category": string | null,"created_at": string,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
@@ -195,6 +247,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"tool_calls": {
+                  Row: {
+                    "created_at": string,"error": string | null,"household_id": string,"id": number,"input": NonNullable<Json>,"member_id": string | null,"ok": boolean,"tool": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"error"?: string | null,"household_id": string,"id"?: never,"input": NonNullable<Json>,"member_id"?: string | null,"ok": boolean,"tool": string
+                  }
+                  Update: {
+                    "created_at"?: string,"error"?: string | null,"household_id"?: string,"id"?: never,"input"?: NonNullable<Json>,"member_id"?: string | null,"ok"?: boolean,"tool"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tool_calls_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tool_calls_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -207,6 +285,11 @@ isOneToOne: false
 "create_household":
 { Args: { "p_name": string,"p_nickname": string,"p_timezone"?: string }; Returns: string
                            },
+"event_occurrences":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "all_day": boolean,"changed": boolean,"ends_at": string,"event_id": string,"important": boolean,"location_label": string,"occurrence_date": string,"recurring": boolean,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"visibility": Database["public"]['Enums']["event_visibility"]
+            }[]
+                           },
 "invite_member":
 { Args: { "p_nickname": string,"p_role": Database["public"]['Enums']["member_role"] }; Returns: string
                            },
@@ -218,7 +301,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child","message_role": "user"|"assistant","task_status": "open"|"done"
+            "action_status": "pending"|"confirmed"|"cancelled"|"failed","event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child","message_role": "user"|"assistant","task_status": "open"|"done"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -334,7 +417,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
+            "action_status": ["pending", "confirmed", "cancelled", "failed"],"event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
           }
         }
 } as const

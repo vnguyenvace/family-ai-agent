@@ -7,9 +7,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
-import { supabase, type Tables } from '@/lib/supabase';
+import type { Database } from '@/lib/database.types';
+import { supabase } from '@/lib/supabase';
 
-type Event = Tables<'events'>;
+type Occurrence = Database['public']['Functions']['event_occurrences']['Returns'][number];
 
 const timeFmt = new Intl.DateTimeFormat(undefined, {
   weekday: 'short',
@@ -22,20 +23,18 @@ const timeFmt = new Intl.DateTimeFormat(undefined, {
 /** Upcoming week. RLS decides what each person sees, so this query is the same for parents and kids. */
 export default function TodayScreen() {
   const { member } = useSession();
-  const [events, setEvents] = useState<Event[]>([]);
+  const [events, setEvents] = useState<Occurrence[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
     const now = new Date();
     const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const { data, error } = await supabase
-      .from('events')
-      .select('*')
-      .neq('status', 'rejected')
-      .gte('starts_at', now.toISOString())
-      .lt('starts_at', weekAhead.toISOString())
-      .order('starts_at');
+    // Repeats expanded and one-off changes applied, filtered by RLS.
+    const { data, error } = await supabase.rpc('event_occurrences', {
+      p_from: now.toISOString(),
+      p_to: weekAhead.toISOString(),
+    });
     if (error) console.warn(error.message);
     setEvents(data ?? []);
     setRefreshing(false);
@@ -53,7 +52,7 @@ export default function TodayScreen() {
         <FlatList
           contentContainerStyle={styles.list}
           data={events}
-          keyExtractor={(e) => e.id}
+          keyExtractor={(e) => `${e.event_id}:${e.occurrence_date}`}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
           ListHeaderComponent={
             <View style={styles.header}>
@@ -70,6 +69,7 @@ export default function TodayScreen() {
               <ThemedText type="small" themeColor="textSecondary">
                 {timeFmt.format(new Date(item.starts_at))}
                 {item.location_label ? ` · ${item.location_label}` : ''}
+                {item.changed ? ' · changed this time' : ''}
                 {item.status === 'pending' ? ' · awaiting approval' : ''}
               </ThemedText>
             </ThemedView>

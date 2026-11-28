@@ -2,9 +2,10 @@
   "version": "5",
   "specifiers": {
     "jsr:@supabase/functions-js@2": "2.119.2",
-    "npm:@anthropic-ai/sdk@^1.14.0": "1.14.0",
+    "npm:@anthropic-ai/sdk@^1.14.0": "1.14.0_zod@4.6.2",
     "npm:@supabase/server@1": "1.9.2_@supabase+supabase-js@2.116.0",
-    "npm:openai@^4.52.5": "4.104.0"
+    "npm:openai@^4.52.5": "4.104.0_zod@4.6.2",
+    "npm:zod@4": "4.6.2"
   },
   "jsr": {
     "@supabase/functions-js@2.119.2": {
@@ -15,12 +16,16 @@
     }
   },
   "npm": {
-    "@anthropic-ai/sdk@1.14.0": {
+    "@anthropic-ai/sdk@1.14.0_zod@4.6.2": {
       "integrity": "sha512-nADYXUd5fn9Zgw2nHi1iKyt/kb1UUt1cN3RbdxEI6XjTDTxbx4LLG4GnMrxWyS9GgXQllFOyAKSiFM3joDNK9A==",
       "dependencies": [
         "@opentelemetry/api",
         "json-schema-to-ts",
-        "standardwebhooks"
+        "standardwebhooks",
+        "zod"
+      ],
+      "optionalPeers": [
+        "zod"
       ],
       "bin": true
     },
@@ -278,7 +283,7 @@
         "whatwg-url"
       ]
     },
-    "openai@4.104.0": {
+    "openai@4.104.0_zod@4.6.2": {
       "integrity": "sha512-p99EFNsA/yX6UhVO93f5kJsDRLAg+CTA2RBqdHK4RtK8u5IJw32Hyb2dTGKbnnFmnuoBv5r7Z2CURI9sGZpSuA==",
       "dependencies": [
         "@types/node",
@@ -287,7 +292,11 @@
         "agentkeepalive",
         "form-data-encoder",
         "formdata-node",
-        "node-fetch"
+        "node-fetch",
+        "zod"
+      ],
+      "optionalPeers": [
+        "zod"
       ],
       "bin": true
     },
@@ -325,13 +334,17 @@
         "tr46",
         "webidl-conversions"
       ]
+    },
+    "zod@4.6.2": {
+      "integrity": "sha512-lh5RCAGFa1Cm2hjtNwLQhSs/AsqdWnTQaBER9fEwN/88pSh7KOtJavtBx/0VlkN/uFd61SwYmljLMDAsHlvzBQ=="
     }
   },
   "workspace": {
     "dependencies": [
       "jsr:@supabase/functions-js@2",
       "npm:@anthropic-ai/sdk@^1.14.0",
-      "npm:@supabase/server@1"
+      "npm:@supabase/server@1",
+      "npm:zod@4"
     ]
   }
 }

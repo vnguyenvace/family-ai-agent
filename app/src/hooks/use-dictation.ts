@@ -2,6 +2,7 @@ import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-spe
 import { useCallback, useRef, useState } from 'react';
 
 import { pickSpeechLocale } from '@/lib/speech-locale';
+import { getVoiceLanguage, phoneLocale } from '@/lib/voice-settings';
 
 const MESSAGES: Record<string, string> = {
   'not-allowed': 'Allow Microphone and Speech Recognition for Family Agent in Settings to talk instead of typing.',
@@ -56,7 +57,8 @@ export function useDictation({
       locales: [] as string[],
       installedLocales: [] as string[],
     }));
-    const lang = pickSpeechLocale(Intl.DateTimeFormat().resolvedOptions().locale, locales);
+    // The language chosen in Settings, or the phone's language if set to Automatic.
+    const lang = pickSpeechLocale(getVoiceLanguage() ?? phoneLocale(), locales);
     ExpoSpeechRecognitionModule.start({
       lang,
       interimResults: true,

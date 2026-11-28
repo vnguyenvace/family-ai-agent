@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
 import { Button, ErrorText, Field } from '@/components/form';
+import { VoiceSection } from '@/components/voice-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -119,6 +120,8 @@ export default function FamilyScreen() {
           )}
 
           {isParent && member && <CalendarSyncSection me={member} members={members} />}
+
+          <VoiceSection />
 
           <View style={styles.section}>
             <Button variant="secondary" title="Sign out" onPress={signOut} />

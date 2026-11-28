@@ -24,10 +24,10 @@ import {
   syncWindow,
   type Target,
 } from './calendar-plan';
+import { colorOf } from './member-colors';
 import { supabase, type Member } from './supabase';
 
 const PARENT_COLOR = '#1A73E8';
-const CHILD_COLORS = ['#E8710A', '#188038', '#A142F4', '#D01884', '#12B5CB', '#F9AB00'];
 
 /** A random id for this app install, so only one phone writes the calendars. */
 export function deviceId(): string {
@@ -148,8 +148,16 @@ async function resolveTargets(settings: SyncSettings, children: Member[]) {
 
   for (const child of children) {
     const cal = await existingCalendar(child.calendar_id);
-    if (cal) targets.push({ key: child.id, calendarId: cal.id, childId: child.id });
-    else needsCalendar.push(child.nickname);
+    if (!cal) {
+      needsCalendar.push(child.nickname);
+      continue;
+    }
+    // Calendars this app created follow the child's colour; calendars the parent chose keep theirs.
+    const color = colorOf(child);
+    if (createdIds().includes(cal.id) && cal.color?.toLowerCase() !== color.toLowerCase()) {
+      await cal.update({ color }).catch(() => {});
+    }
+    targets.push({ key: child.id, calendarId: cal.id, childId: child.id });
   }
   return { targets, needsCalendar };
 }
@@ -221,13 +229,13 @@ export async function applyCalendarChoices(
     await supabase.from('households').update({ parent_calendar_id: cal.id, parent_calendar_title: cal.title }).eq('id', hh);
   }
 
-  for (const [i, kid] of kids.entries()) {
+  for (const kid of kids) {
     const choice = children[kid.id];
     if (!choice || unchanged(kid.calendar_id, choice)) continue;
     await removeOurEntries(hh, kid.id);
     await deleteIfOurEmptyCalendar(kid.calendar_id);
     const cal = choice.kind === 'new'
-      ? await makeCalendar(childCalendarTitle(kid), CHILD_COLORS[i % CHILD_COLORS.length])
+      ? await makeCalendar(childCalendarTitle(kid), colorOf(kid))
       : await ExpoCalendar.get(choice.id);
     await supabase.from('family_members').update({ calendar_id: cal.id, calendar_name: cal.title }).eq('id', kid.id);
   }

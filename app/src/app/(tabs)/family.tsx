@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
@@ -8,6 +8,7 @@ import { Button, ErrorText, Field } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
 import { supabase, type Member } from '@/lib/supabase';
 
@@ -18,11 +19,26 @@ export default function FamilyScreen() {
   const [nickname, setNickname] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState<string | null>(null); // member whose colour is being chosen
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('family_members').select('*').order('role').order('nickname');
-    setMembers(data ?? []);
-  }, []);
+    let list = data ?? [];
+    // Parents give everyone without a colour a distinct one, so all phones show the same colours.
+    if (isParent) {
+      const missing = assignMissingColors(list);
+      for (const m of missing) await supabase.from('family_members').update({ color: m.color }).eq('id', m.id);
+      if (missing.length) list = list.map((x) => ({ ...x, color: missing.find((m) => m.id === x.id)?.color ?? x.color }));
+    }
+    setMembers(list);
+  }, [isParent]);
+
+  async function setColor(id: string, color: string) {
+    setPicking(null);
+    setMembers((ms) => ms.map((m) => (m.id === id ? { ...m, color } : m)));
+    const { error } = await supabase.from('family_members').update({ color }).eq('id', id);
+    if (error) setError(error.message);
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -52,11 +68,35 @@ export default function FamilyScreen() {
           {members.map((m) => (
             <ThemedView key={m.id} type="backgroundElement" style={styles.card}>
               <View style={styles.row}>
-                <ThemedText type="smallBold">{m.nickname}</ThemedText>
+                <View style={styles.nameRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${m.nickname}'s colour`}
+                    disabled={!isParent}
+                    onPress={() => setPicking(picking === m.id ? null : m.id)}
+                    hitSlop={10}>
+                    <View style={[styles.dot, { backgroundColor: colorOf(m) }]} />
+                  </Pressable>
+                  <ThemedText type="smallBold">{m.nickname}</ThemedText>
+                </View>
                 <ThemedText type="small" themeColor="textSecondary">
                   {m.role}
                 </ThemedText>
               </View>
+              {picking === m.id && (
+                <View style={styles.palette}>
+                  {MEMBER_PALETTE.map((c) => (
+                    <Pressable
+                      key={c}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use colour ${c}`}
+                      accessibilityState={{ selected: colorOf(m) === c }}
+                      onPress={() => setColor(m.id, c)}
+                      style={[styles.swatch, { backgroundColor: c }, colorOf(m) === c && styles.swatchSelected]}
+                    />
+                  ))}
+                </View>
+              )}
               {m.invite_code && (
                 <ThemedText type="small" themeColor="textSecondary">
                   Invite code: <ThemedText type="code">{m.invite_code}</ThemedText>
@@ -73,7 +113,7 @@ export default function FamilyScreen() {
               <Button title="Invite a child" onPress={() => invite('child')} busy={busy} />
               <Button variant="secondary" title="Invite a parent" onPress={() => invite('parent')} busy={busy} />
               <ThemedText type="small" themeColor="textSecondary">
-                They create an account in the app and enter the code to join.
+                They create an account in the app and enter the code to join. Tap a colour dot to change it.
               </ThemedText>
             </View>
           )}
@@ -93,6 +133,11 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: Spacing.four, gap: Spacing.two, paddingBottom: Spacing.four },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  dot: { width: 14, height: 14, borderRadius: 7 },
+  palette: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, marginTop: Spacing.two },
+  swatch: { width: 30, height: 30, borderRadius: 15 },
+  swatchSelected: { borderWidth: 3, borderColor: '#FFFFFF', outlineWidth: 2, outlineColor: '#000000' },
   section: { gap: Spacing.two, marginTop: Spacing.four },
 });

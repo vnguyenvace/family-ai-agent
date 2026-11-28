@@ -50,6 +50,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "19270ea8-c87d-4f60-beb5-161a58d7517e"
+      }
+    },
+    "owner": "vnguyen"
   }
 }

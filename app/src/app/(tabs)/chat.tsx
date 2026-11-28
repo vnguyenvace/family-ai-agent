@@ -14,7 +14,7 @@ import { SymbolView } from 'expo-symbols';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { type ChatMessage, loadChat, sendChat } from '@/lib/chat';
 import { useSession } from '@/lib/session';
@@ -68,7 +68,8 @@ export default function ChatScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top']}>
+      {/* Bottom edge: inside native tabs this includes the floating tab bar. */}
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {loading ? (
             <ActivityIndicator style={styles.flex} />
@@ -117,7 +118,7 @@ export default function ChatScreen() {
 
           {error && <ThemedText style={styles.error}>{error}</ThemedText>}
 
-          <View style={[styles.composer, { paddingBottom: BottomTabInset + Spacing.two }]}>
+          <View style={styles.composer}>
             <TextInput
               value={draft}
               onChangeText={setDraft}
@@ -150,7 +151,7 @@ const styles = StyleSheet.create({
   assistant: { alignSelf: 'flex-start' },
   // Inverted list: flip the empty state back the right way up.
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: Spacing.two, transform: [{ scaleY: -1 }] },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   input: { flex: 1, borderRadius: 20, paddingHorizontal: Spacing.three, paddingTop: 10, paddingBottom: 10, fontSize: 16, maxHeight: 140 },
   send: { paddingBottom: 2 },
   error: { color: '#D93025', paddingHorizontal: Spacing.three },

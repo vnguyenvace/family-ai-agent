@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, ErrorText, Field } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 import { supabase, type Member } from '@/lib/supabase';
 
@@ -44,7 +44,7 @@ export default function FamilyScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top']}>
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.content}>
           <ThemedText type="subtitle">{isParent ? 'Family' : 'Me'}</ThemedText>
 
@@ -88,7 +88,7 @@ export default function FamilyScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: Spacing.four, gap: Spacing.two, paddingBottom: BottomTabInset + Spacing.four },
+  content: { padding: Spacing.four, gap: Spacing.two, paddingBottom: Spacing.four },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one },
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   section: { gap: Spacing.two, marginTop: Spacing.four },

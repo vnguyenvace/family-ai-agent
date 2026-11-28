@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 import { supabase, type Tables } from '@/lib/supabase';
 
@@ -49,7 +49,7 @@ export default function TodayScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top']}>
+      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <FlatList
           contentContainerStyle={styles.list}
           data={events}
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   list: {
     padding: Spacing.four,
     gap: Spacing.two,
-    paddingBottom: BottomTabInset + Spacing.four,
+    paddingBottom: Spacing.four,
   },
   header: { gap: Spacing.one, marginBottom: Spacing.three },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.half },

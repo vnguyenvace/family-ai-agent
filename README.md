@@ -125,3 +125,17 @@ Test locally with `app/scripts/notify-e2e.mjs` (dry-run pushes, one Claude call)
 - [x] Phase 5 – Apple Calendar sync
 - [x] Phase 6 – Push reminders and briefings (needs EAS link + device to deliver)
 - [~] Phase 7 – Photo capture ✓, voice input ✓; polish to come
+
+## Later
+
+- [ ] **Voice assistant ("call a name and it answers").** iOS only lets Siri listen for a wake word
+  in the background, so:
+  1. **Siri App Intent first:** "Hey Siri, ask Family Agent what's on today". Siri passes the words
+     to the chat agent and speaks the reply; works locked, in CarPlay, on AirPods and HomePod.
+     Changes still need a tap in the app. Needs a small native Swift piece (Expo config plugin),
+     secure token sharing with the intent, and the EAS development build on a real iPhone. ~1–2 days.
+  2. **Optional hands-free mode while the app is open** (kitchen iPad, car mount): on-device wake
+     word such as Picovoice Porcupine ("Hey Family") → existing dictation → spoken reply. Free for
+     personal use, paid licence for commercial. ~1 day.
+  3. Not planned: an Alexa skill (more work, and family questions would pass through Amazon).
+  - Both need spoken replies: add short text-to-speech answers with `expo-speech`.

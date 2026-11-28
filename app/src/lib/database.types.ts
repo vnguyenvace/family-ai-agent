@@ -5,16 +5,36 @@ export type Database = {
   
   "public": {
           Tables: {
-            "event_members": {
+            "calendar_links": {
                   Row: {
-                    "calendar_event_id": string | null,"event_id": string,"member_id": string
+                    "calendar_event_id": string,"event_id": string,"household_id": string,"occurrence_date": string,"signature": string,"starts_at": string,"target": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "calendar_event_id"?: string | null,"event_id": string,"member_id": string
+                    "calendar_event_id": string,"event_id": string,"household_id": string,"occurrence_date": string,"signature": string,"starts_at": string,"target": string,"updated_at"?: string
                   }
                   Update: {
-                    "calendar_event_id"?: string | null,"event_id"?: string,"member_id"?: string
+                    "calendar_event_id"?: string,"event_id"?: string,"household_id"?: string,"occurrence_date"?: string,"signature"?: string,"starts_at"?: string,"target"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "calendar_links_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"event_members": {
+                  Row: {
+                    "event_id": string,"member_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "event_id": string,"member_id": string
+                  }
+                  Update: {
+                    "event_id"?: string,"member_id"?: string
                   }
                   Relationships: [
                     {
@@ -53,14 +73,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "all_day": boolean,"created_at": string,"created_by": string | null,"ends_at": string | null,"household_id": string,"id": string,"important": boolean,"location_label": string | null,"parent_calendar_event_id": string | null,"remind_minutes_before": number | null,"repeat_days": (number)[] | null,"repeat_every_weeks": number,"repeat_until": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
+                    "all_day": boolean,"created_at": string,"created_by": string | null,"ends_at": string | null,"household_id": string,"id": string,"important": boolean,"location_label": string | null,"remind_minutes_before": number | null,"repeat_days": (number)[] | null,"repeat_every_weeks": number,"repeat_until": string | null,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id": string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"remind_minutes_before"?: number | null,"repeat_days"?: (number)[] | null,"repeat_every_weeks"?: number,"repeat_until"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id": string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"remind_minutes_before"?: number | null,"repeat_days"?: (number)[] | null,"repeat_every_weeks"?: number,"repeat_until"?: string | null,"starts_at": string,"status"?: Database["public"]['Enums']["event_status"],"title": string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Update: {
-                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id"?: string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"parent_calendar_event_id"?: string | null,"remind_minutes_before"?: number | null,"repeat_days"?: (number)[] | null,"repeat_every_weeks"?: number,"repeat_until"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "all_day"?: boolean,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"household_id"?: string,"id"?: string,"important"?: boolean,"location_label"?: string | null,"remind_minutes_before"?: number | null,"repeat_days"?: (number)[] | null,"repeat_every_weeks"?: number,"repeat_until"?: string | null,"starts_at"?: string,"status"?: Database["public"]['Enums']["event_status"],"title"?: string,"type"?: Database["public"]['Enums']["event_type"],"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Relationships: [
                     {
@@ -131,17 +151,23 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "created_at": string,"id": string,"name": string,"timezone": string
+                    "calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"name": string,"timezone"?: string
+                    "calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"name"?: string,"timezone"?: string
+                    "calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "households_calendar_sync_member_id_fkey"
+      columns: ["calendar_sync_member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"meals": {
                   Row: {
@@ -287,7 +313,7 @@ isOneToOne: false
                            },
 "event_occurrences":
 { Args: { "p_from": string,"p_to": string }; Returns: {
-              "all_day": boolean,"changed": boolean,"ends_at": string,"event_id": string,"important": boolean,"location_label": string,"occurrence_date": string,"recurring": boolean,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"visibility": Database["public"]['Enums']["event_visibility"]
+              "all_day": boolean,"changed": boolean,"ends_at": string,"event_id": string,"important": boolean,"location_label": string,"occurrence_date": string,"recurring": boolean,"remind_minutes_before": number,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"visibility": Database["public"]['Enums']["event_visibility"]
             }[]
                            },
 "invite_member":

@@ -16,8 +16,12 @@ cd app
 npm install
 # .env.local needs EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY (see `supabase status`)
 npm run smoke                  # end-to-end onboarding check against local Supabase
-npm run ios                    # run in the iOS simulator
+npx expo run:ios               # build and run the dev app (needed: calendar sync doesn't work in Expo Go)
 ```
+
+`.env.local` decides which Supabase the app uses. To point a dev build at the local stack without
+editing it, create a temporary `.env.development.local` (it takes priority in development) and start
+Metro with `--clear`.
 
 ### Chat agent (Edge Function)
 
@@ -47,6 +51,20 @@ How a chat turn works ([chat/index.ts](supabase/functions/chat/index.ts)):
 After changing the schema: add a migration in `supabase/migrations/`, run
 `supabase db reset`, then `npm run db:types` in `app/`.
 
+## Apple Calendar sync
+
+- One parent's phone is the **sync phone** (Family tab → Calendar sync). It writes the schedule into
+  calendars the parent chooses: an existing calendar or a new one, for the parents and for each child.
+- Every occurrence in the next 8 weeks becomes its own calendar entry, so repeats and one-off changes
+  come out right without recurrence rules. `calendar_links` records what was written, so each sync
+  only creates, updates or removes what changed.
+- Children's calendars get only their own approved, child-visible events, silent unless marked
+  important. A child's calendar can't be the parents' or a sibling's.
+- Switching calendars removes the app's entries from the old one; a calendar the app created is
+  deleted if it is left empty. Nothing else in the user's calendars is touched.
+- Sync runs on launch, when the app returns to the foreground, and after a change is confirmed.
+- Planner tests: `deno test --no-config app/src/lib/calendar-plan.test.ts`.
+
 ## Access model
 
 - A **household** has any number of parents and children.
@@ -61,8 +79,8 @@ After changing the schema: add a migration in `supabase/migrations/`, run
 
 - [x] Phase 1 – Foundations: schema, RLS, tests, login and onboarding
 - [x] Phase 2 – Chat MVP
-- [ ] Phase 3 – Read tools
-- [ ] Phase 4 – Write tools with confirmation
-- [ ] Phase 5 – Apple Calendar sync
+- [x] Phase 3 – Read tools
+- [x] Phase 4 – Write tools with confirmation
+- [x] Phase 5 – Apple Calendar sync
 - [ ] Phase 6 – Push reminders and briefings
 - [ ] Phase 7 – Photo capture and polish

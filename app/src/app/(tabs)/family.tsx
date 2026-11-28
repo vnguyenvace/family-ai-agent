@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CalendarSyncSection } from '@/components/calendar-sync-section';
 import { Button, ErrorText, Field } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -76,6 +77,8 @@ export default function FamilyScreen() {
               </ThemedText>
             </View>
           )}
+
+          {isParent && member && <CalendarSyncSection me={member} members={members} />}
 
           <View style={styles.section}>
             <Button variant="secondary" title="Sign out" onPress={signOut} />

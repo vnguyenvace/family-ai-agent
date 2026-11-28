@@ -17,6 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { syncCalendars } from '@/lib/calendar-sync';
 import { type ChatMessage, decideAction, loadChat, sendChat } from '@/lib/chat';
 import { useSession } from '@/lib/session';
 
@@ -76,6 +77,10 @@ export default function ChatScreen() {
         }));
         return note ? [note, ...updated] : updated;
       });
+      // Put a confirmed change on the calendars straight away (no-op unless this is the sync phone).
+      if (action.status === 'confirmed' && member?.role === 'parent') {
+        syncCalendars().catch((e: Error) => console.warn('Calendar sync failed:', e.message));
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {

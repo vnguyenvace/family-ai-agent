@@ -5,6 +5,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*'],
+    // *.test.ts files are pure-logic tests run with Deno (see calendar-plan.test.ts).
+    ignores: ['dist/*', '**/*.test.ts'],
   },
 ]);

@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
@@ -33,6 +33,31 @@ export default function FamilyScreen() {
     }
     setMembers(list);
   }, [isParent]);
+
+  function confirmDelete() {
+    const lastParent =
+      isParent && !members.some((m) => m.role === 'parent' && m.auth_user_id && m.id !== member?.id);
+    const others = members.filter((m) => m.id !== member?.id && m.auth_user_id).length;
+    Alert.alert(
+      lastParent && others ? 'Delete your whole family?' : 'Delete your account?',
+      lastParent && others
+        ? "You're the only parent, so this deletes the family in nBOT: everyone's events, homework, tasks and chats, and the other members' logins. This can't be undone."
+        : "This deletes your login, your chats and your homework from nBOT. This can't be undone.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: deleteAccount },
+      ],
+    );
+  }
+
+  async function deleteAccount() {
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+    setBusy(false);
+    if (error) return setError('Could not delete the account. Please try again.');
+    await signOut();
+  }
 
   async function setColor(id: string, color: string) {
     setPicking(null);
@@ -125,6 +150,11 @@ export default function FamilyScreen() {
 
           <View style={styles.section}>
             <Button variant="secondary" title="Sign out" onPress={signOut} />
+            <Pressable accessibilityRole="button" onPress={confirmDelete} disabled={busy} style={styles.danger}>
+              <ThemedText type="small" style={styles.dangerText}>
+                Delete my account
+              </ThemedText>
+            </Pressable>
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -143,4 +173,6 @@ const styles = StyleSheet.create({
   swatch: { width: 30, height: 30, borderRadius: 15 },
   swatchSelected: { borderWidth: 3, borderColor: '#FFFFFF', outlineWidth: 2, outlineColor: '#000000' },
   section: { gap: Spacing.two, marginTop: Spacing.four },
+  danger: { alignItems: 'center', paddingVertical: Spacing.three },
+  dangerText: { color: '#D93025' },
 });

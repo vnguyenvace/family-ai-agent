@@ -118,7 +118,16 @@ For App Store screenshots and demos: see [docs/DEMO.md](docs/DEMO.md) (`npm run 
   attached to (via `event_members`) that are marked `visibility = 'child'`.
 - Children propose events with `propose_event()`; these stay `pending` until a parent approves.
 - Everyone reads only their own chat history. Chat is written by the Edge Function and kept 90 days.
-- New members join with an invite code from `invite_member()` → `claim_invite()`.
+- New members join with an invite code from `invite_member()`. Parents sign up with email, then
+  `claim_invite()`. **Children need no email, and a parent approves every sign-in**: parents set a
+  family PIN (`set_family_pin`); the child enters the family code (`households.family_code`), taps
+  their name and types the PIN. [kid-login](supabase/functions/kid-login/index.ts) opens a
+  `kid_requests` row and pushes the parents, who approve or deny in the Family tab
+  (`decide_kid_request`). The child's phone polls; once approved it gets a one-time token
+  (`verifyOtp`), and on the first sign-in a login is created (`kid-<uuid>@kids.nbot.invalid`, never
+  shown). PIN: bcrypt in `private.family_pins`, 5 wrong = 15 min lock, 20 = until a parent sets it
+  again. Requests expire after 10 minutes, max 5 per child per hour. End-to-end check, from `app/`:
+  `node scripts/kid-login-check.mjs` with `SMOKE_SUPABASE_URL`, `SMOKE_SUPABASE_KEY`, `SUPABASE_SECRET_KEY`.
 
 ## Status
 

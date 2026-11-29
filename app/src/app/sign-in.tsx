@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -79,6 +80,7 @@ export default function SignInScreen() {
             title={mode === 'sign-in' ? 'New here? Create an account' : 'Have an account? Sign in'}
             onPress={() => setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in')}
           />
+          <Button variant="secondary" title="I'm a kid – sign in with my family" onPress={() => router.push('/kid-sign-in')} />
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>

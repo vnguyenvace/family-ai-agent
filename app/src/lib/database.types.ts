@@ -151,19 +151,51 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"evening_time": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
+                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"evening_time": string,"family_code": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"family_code"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Update: {
-                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"family_code"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "households_calendar_sync_member_id_fkey"
       columns: ["calendar_sync_member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"kid_requests": {
+                  Row: {
+                    "created_at": string,"decided_at": string | null,"decided_by": string | null,"expires_at": string,"household_id": string,"id": string,"member_id": string,"secret_hash": string,"status": Database["public"]['Enums']["kid_request_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"expires_at"?: string,"household_id": string,"id"?: string,"member_id": string,"secret_hash": string,"status"?: Database["public"]['Enums']["kid_request_status"]
+                  }
+                  Update: {
+                    "created_at"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"expires_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"secret_hash"?: string,"status"?: Database["public"]['Enums']["kid_request_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "kid_requests_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "kid_requests_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "kid_requests_member_id_fkey"
+      columns: ["member_id"]
 isOneToOne: false
       referencedRelation: "family_members"
       referencedColumns: ["id"]
@@ -337,10 +369,16 @@ isOneToOne: false
 "create_household":
 { Args: { "p_name": string,"p_nickname": string,"p_timezone"?: string }; Returns: string
                            },
+"decide_kid_request":
+{ Args: { "p_approve": boolean,"p_request": string }; Returns: undefined
+                           },
 "event_occurrences":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "all_day": boolean,"changed": boolean,"ends_at": string,"event_id": string,"important": boolean,"location_label": string,"occurrence_date": string,"recurring": boolean,"remind_minutes_before": number,"starts_at": string,"status": Database["public"]['Enums']["event_status"],"title": string,"type": Database["public"]['Enums']["event_type"],"visibility": Database["public"]['Enums']["event_visibility"]
             }[]
+                           },
+"family_pin_is_set":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "household_occurrences":
 { Args: { "p_from": string,"p_household": string,"p_to": string }; Returns: {
@@ -350,15 +388,32 @@ isOneToOne: false
 "invite_member":
 { Args: { "p_nickname": string,"p_role": Database["public"]['Enums']["member_role"] }; Returns: string
                            },
+"kid_family":
+{ Args: { "p_family_code": string }; Returns: {
+              "color": string,"family_name": string,"member_id": string,"nickname": string,"pin_set": boolean
+            }[]
+                           },
+"kid_link_user":
+{ Args: { "p_member": string,"p_user": string }; Returns: boolean
+                           },
+"kid_request":
+{ Args: { "p_family_code": string,"p_member": string,"p_pin": string,"p_secret_hash": string }; Returns: Json
+                           },
+"kid_request_status":
+{ Args: { "p_request": string,"p_secret_hash": string }; Returns: Json
+                           },
 "propose_event":
 { Args: { "p_ends_at"?: string,"p_location_label"?: string,"p_starts_at": string,"p_title": string,"p_type": Database["public"]['Enums']["event_type"] }; Returns: string
                            },
 "register_push_token":
 { Args: { "p_token": string }; Returns: undefined
+                           },
+"set_family_pin":
+{ Args: { "p_pin": string }; Returns: undefined
                            }
           }
           Enums: {
-            "action_status": "pending"|"confirmed"|"cancelled"|"failed","event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child","message_role": "user"|"assistant","task_status": "open"|"done"
+            "action_status": "pending"|"confirmed"|"cancelled"|"failed","event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","kid_request_status": "pending"|"approved"|"denied"|"used","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child","message_role": "user"|"assistant","task_status": "open"|"done"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -474,7 +529,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "action_status": ["pending", "confirmed", "cancelled", "failed"],"event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
+            "action_status": ["pending", "confirmed", "cancelled", "failed"],"event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"kid_request_status": ["pending", "approved", "denied", "used"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
           }
         }
 } as const

@@ -9,9 +9,12 @@ import { VoiceSection } from '@/components/voice-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { formatFamilyCode, isPin } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
 import { supabase, type Member } from '@/lib/supabase';
+
+type KidRequestRow = { id: string; member_id: string; created_at: string };
 
 export default function FamilyScreen() {
   const { member, signOut } = useSession();
@@ -21,6 +24,12 @@ export default function FamilyScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null); // member whose colour is being chosen
+  const [familyCode, setFamilyCode] = useState<string | null>(null);
+  const [pinSet, setPinSet] = useState(false);
+  const [editingPin, setEditingPin] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const [requests, setRequests] = useState<KidRequestRow[]>([]); // children waiting to be let in
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('family_members').select('*').order('role').order('nickname');
@@ -32,7 +41,46 @@ export default function FamilyScreen() {
       if (missing.length) list = list.map((x) => ({ ...x, color: missing.find((m) => m.id === x.id)?.color ?? x.color }));
     }
     setMembers(list);
+    if (isParent) {
+      const [{ data: hh }, { data: isSet }] = await Promise.all([
+        supabase.from('households').select('family_code').maybeSingle(),
+        supabase.rpc('family_pin_is_set'),
+      ]);
+      setFamilyCode(hh?.family_code ?? null);
+      setPinSet(!!isSet);
+    }
   }, [isParent]);
+
+  const loadRequests = useCallback(async () => {
+    if (!isParent) return;
+    const { data } = await supabase
+      .from('kid_requests')
+      .select('id, member_id, created_at')
+      .eq('status', 'pending')
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at');
+    setRequests(data ?? []);
+  }, [isParent]);
+
+  async function decide(id: string, approve: boolean) {
+    setRequests((rs) => rs.filter((r) => r.id !== id));
+    const { error } = await supabase.rpc('decide_kid_request', { p_request: id, p_approve: approve });
+    if (error) setError(error.message);
+    else if (approve) setTimeout(load, 4000); // their login appears once their phone signs in
+  }
+
+  async function saveFamilyPin() {
+    if (!isPin(newPin)) return setError('The family PIN is 4 to 6 numbers.');
+    setBusy(true);
+    setError(null);
+    const { error } = await supabase.rpc('set_family_pin', { p_pin: newPin });
+    setBusy(false);
+    if (error) return setError(error.message);
+    setPinSet(true);
+    setEditingPin(false);
+    setNewPin('');
+    setPinNotice('Family PIN saved. Tell your children – they type it when they sign in, then you approve.');
+  }
 
   function confirmDelete() {
     const lastParent =
@@ -69,7 +117,11 @@ export default function FamilyScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load]),
+      // While the Family tab is open, keep an eye out for children asking to sign in.
+      loadRequests();
+      const timer = setInterval(loadRequests, 5000);
+      return () => clearInterval(timer);
+    }, [load, loadRequests]),
   );
 
   async function invite(role: 'parent' | 'child') {
@@ -90,6 +142,26 @@ export default function FamilyScreen() {
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle">{isParent ? 'Family' : 'Me'}</ThemedText>
+
+          {requests.map((r) => {
+            const kid = members.find((m) => m.id === r.member_id);
+            return (
+              <ThemedView key={r.id} type="backgroundElement" style={[styles.card, styles.request]}>
+                <ThemedText type="smallBold">{kid?.nickname ?? 'A child'} wants to sign in</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  They typed the family PIN on a phone. Only approve if you know it&apos;s them.
+                </ThemedText>
+                <View style={styles.pinRow}>
+                  <View style={styles.flex}>
+                    <Button title="Approve" onPress={() => decide(r.id, true)} />
+                  </View>
+                  <View style={styles.flex}>
+                    <Button variant="secondary" title="Deny" onPress={() => decide(r.id, false)} />
+                  </View>
+                </View>
+              </ThemedView>
+            );
+          })}
 
           {members.map((m) => (
             <ThemedView key={m.id} type="backgroundElement" style={styles.card}>
@@ -123,9 +195,15 @@ export default function FamilyScreen() {
                   ))}
                 </View>
               )}
-              {m.invite_code && (
+              {m.invite_code && m.role === 'parent' && (
                 <ThemedText type="small" themeColor="textSecondary">
                   Invite code: <ThemedText type="code">{m.invite_code}</ThemedText>
+                </ThemedText>
+              )}
+              {isParent && m.role === 'child' && !m.auth_user_id && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Not signed in yet. On their phone: &quot;I&apos;m a kid&quot;, family code, family PIN – then you
+                  approve.
                 </ThemedText>
               )}
             </ThemedView>
@@ -139,9 +217,58 @@ export default function FamilyScreen() {
               <Button title="Invite a child" onPress={() => invite('child')} busy={busy} />
               <Button variant="secondary" title="Invite a parent" onPress={() => invite('parent')} busy={busy} />
               <ThemedText type="small" themeColor="textSecondary">
-                They create an account in the app and enter the code to join. Tap a colour dot to change it.
+                Children sign in with the family code and family PIN below, and you approve them – no email needed.
+                Parents create an account with email and enter their invite code. Tap a colour dot to change a colour.
               </ThemedText>
             </View>
+          )}
+
+          {isParent && familyCode && (
+            <ThemedView type="backgroundElement" style={[styles.card, styles.section]}>
+              <ThemedText type="smallBold">Kids&apos; sign-in</ThemedText>
+              <View style={styles.row}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Family code
+                </ThemedText>
+                <ThemedText type="code" selectable>
+                  {formatFamilyCode(familyCode)}
+                </ThemedText>
+              </View>
+              <View style={styles.row}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Family PIN
+                </ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setEditingPin(!editingPin);
+                    setNewPin('');
+                    setPinNotice(null);
+                  }}
+                  hitSlop={6}>
+                  <ThemedText type="small" style={styles.link}>
+                    {pinSet ? '•••• Change' : 'Set the PIN'}
+                  </ThemedText>
+                </Pressable>
+              </View>
+              {editingPin && (
+                <View style={styles.pinRow}>
+                  <Field
+                    placeholder="New family PIN, 4–6 numbers"
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={newPin}
+                    onChangeText={(v) => setNewPin(v.replace(/[^0-9]/g, ''))}
+                    style={styles.flex}
+                  />
+                  <Button title="Save" onPress={saveFamilyPin} busy={busy} />
+                </View>
+              )}
+              {pinNotice && <ThemedText type="small">{pinNotice}</ThemedText>}
+              <ThemedText type="small" themeColor="textSecondary">
+                A child enters the code and PIN, and you get a notification to approve them. Keep both in the family.
+              </ThemedText>
+            </ThemedView>
           )}
 
           {isParent && member && <CalendarSyncSection me={member} members={members} />}
@@ -173,6 +300,9 @@ const styles = StyleSheet.create({
   swatch: { width: 30, height: 30, borderRadius: 15 },
   swatchSelected: { borderWidth: 3, borderColor: '#FFFFFF', outlineWidth: 2, outlineColor: '#000000' },
   section: { gap: Spacing.two, marginTop: Spacing.four },
+  link: { color: '#1A73E8' },
+  request: { borderWidth: 2, borderColor: '#1A73E8' },
+  pinRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', marginTop: Spacing.one },
   danger: { alignItems: 'center', paddingVertical: Spacing.three },
   dangerText: { color: '#D93025' },
 });

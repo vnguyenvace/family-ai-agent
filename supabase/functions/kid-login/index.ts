@@ -1,8 +1,8 @@
 // POST /functions/v1/kid-login – children sign in without an email address, with a parent's approval.
-//   { action: "family",  family_code }                    -> { family_name, pin_set, children: [{ id, nickname, color }] }
-//   { action: "request", family_code, member_id, pin }    -> { request_id, secret }   (parents get a push)
-//   { action: "status",  request_id, secret }             -> { status: "pending" | "denied" | "expired" }
-//                                                             or { status: "approved", token_hash }
+//   { action: "request", kid_code, pin }        -> { request_id, secret, nickname }   (parents get a push)
+//   { action: "status",  request_id, secret }   -> { status: "pending" | "denied" | "expired" }
+//                                                  or { status: "approved", token_hash }
+// kid_code is the child's own sign-in code (Family tab); pin is the family PIN.
 // The app swaps token_hash for a session with supabase.auth.verifyOtp({ type: "email", token_hash }).
 // A child's first approved sign-in creates their login (kid-<uuid>@kids.nbot.invalid, never shown).
 // The family PIN check, lockout and request rules live in the database.
@@ -30,26 +30,12 @@ export default {
     const body = await req.json().catch(() => null);
     const admin = ctx.supabaseAdmin;
 
-    if (body?.action === "family") {
-      if (!isText(body.family_code, 20)) return fail(400, "Enter your family code.");
-      const { data, error } = await admin.rpc("kid_family", { p_family_code: body.family_code });
-      if (error) return fail(500, "Couldn't look up the family.");
-      if (!data?.length) return fail(404, "No family found with that code. Check it with a parent.", "not_found");
-      return Response.json({
-        family_name: data[0].family_name,
-        pin_set: data[0].pin_set,
-        children: data.map((c: { member_id: string; nickname: string; color: string | null }) => ({
-          id: c.member_id, nickname: c.nickname, color: c.color,
-        })),
-      });
-    }
-
     if (body?.action === "request") {
-      if (!isText(body.family_code, 20) || !isText(body.member_id)) return fail(400, "Choose your name first.");
+      if (!isText(body.kid_code, 20)) return fail(400, "Enter your sign-in code.");
       if (!isPin(body.pin)) return fail(400, "The family PIN is 4 to 6 numbers.");
       const secret = newSecret();
       const { data, error } = await admin.rpc("kid_request", {
-        p_family_code: body.family_code, p_member: body.member_id, p_pin: body.pin, p_secret_hash: await sha256(secret),
+        p_kid_code: body.kid_code, p_pin: body.pin, p_secret_hash: await sha256(secret),
       });
       if (error) return fail(500, "Couldn't send the request.");
       const r = data as { request_id?: string; household_id?: string; nickname?: string; error?: string };
@@ -58,7 +44,9 @@ export default {
       if (r.error === "locked") return fail(429, "Too many wrong tries. Wait 15 minutes and try again.", "locked");
       if (r.error === "locked_reset") return fail(429, "Too many wrong tries. Ask a parent to set the family PIN again.", "locked");
       if (r.error === "too_many") return fail(429, "You've asked a lot this hour. Ask a parent to open nBOT and approve you.", "too_many");
-      if (!r.request_id) return fail(404, "We couldn't find you. Ask a parent for help.", "not_found");
+      if (r.error === "not_found" || !r.request_id) {
+        return fail(404, "That sign-in code isn't right. Check it with a parent.", "not_found");
+      }
 
       try {
         const { data: parents } = await admin.from("family_members").select("id")
@@ -75,7 +63,7 @@ export default {
         console.error("kid-login push failed", e); // the request still shows in the Family tab
       }
       console.log(JSON.stringify({ event: "kid-login", step: "request" }));
-      return Response.json({ request_id: r.request_id, secret });
+      return Response.json({ request_id: r.request_id, secret, nickname: r.nickname });
     }
 
     if (body?.action === "status") {

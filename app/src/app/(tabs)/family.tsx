@@ -9,7 +9,7 @@ import { VoiceSection } from '@/components/voice-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { formatFamilyCode, isPin } from '@/lib/kid-code';
+import { formatKidCode, isPin } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
 import { supabase, type Member } from '@/lib/supabase';
@@ -24,7 +24,6 @@ export default function FamilyScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null); // member whose colour is being chosen
-  const [familyCode, setFamilyCode] = useState<string | null>(null);
   const [pinSet, setPinSet] = useState(false);
   const [editingPin, setEditingPin] = useState(false);
   const [newPin, setNewPin] = useState('');
@@ -42,11 +41,7 @@ export default function FamilyScreen() {
     }
     setMembers(list);
     if (isParent) {
-      const [{ data: hh }, { data: isSet }] = await Promise.all([
-        supabase.from('households').select('family_code').maybeSingle(),
-        supabase.rpc('family_pin_is_set'),
-      ]);
-      setFamilyCode(hh?.family_code ?? null);
+      const { data: isSet } = await supabase.rpc('family_pin_is_set');
       setPinSet(!!isSet);
     }
   }, [isParent]);
@@ -67,6 +62,24 @@ export default function FamilyScreen() {
     const { error } = await supabase.rpc('decide_kid_request', { p_request: id, p_approve: approve });
     if (error) setError(error.message);
     else if (approve) setTimeout(load, 4000); // their login appears once their phone signs in
+  }
+
+  function confirmNewCode(kid: Member) {
+    Alert.alert(
+      `New sign-in code for ${kid.nickname}?`,
+      "The old code stops working. Phones they're already signed in on stay signed in.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'New code',
+          onPress: async () => {
+            const { data, error } = await supabase.rpc('new_kid_code', { p_member: kid.id });
+            if (error) return setError(error.message);
+            setMembers((ms) => ms.map((m) => (m.id === kid.id ? { ...m, kid_code: data } : m)));
+          },
+        },
+      ],
+    );
   }
 
   async function saveFamilyPin() {
@@ -200,11 +213,28 @@ export default function FamilyScreen() {
                   Invite code: <ThemedText type="code">{m.invite_code}</ThemedText>
                 </ThemedText>
               )}
-              {isParent && m.role === 'child' && !m.auth_user_id && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Not signed in yet. On their phone: &quot;I&apos;m a kid&quot;, family code, family PIN – then you
-                  approve.
-                </ThemedText>
+              {isParent && m.role === 'child' && (
+                <>
+                  <View style={styles.row}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Sign-in code{' '}
+                      <ThemedText type="code" selectable>
+                        {formatKidCode(m.kid_code)}
+                      </ThemedText>
+                    </ThemedText>
+                    <Pressable accessibilityRole="button" onPress={() => confirmNewCode(m)} hitSlop={6}>
+                      <ThemedText type="small" style={styles.link}>
+                        New code
+                      </ThemedText>
+                    </Pressable>
+                  </View>
+                  {!m.auth_user_id && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Not signed in yet. On their phone: &quot;I&apos;m a kid&quot;, this code and the family PIN –
+                      then you approve.
+                    </ThemedText>
+                  )}
+                </>
               )}
             </ThemedView>
           ))}
@@ -217,23 +247,16 @@ export default function FamilyScreen() {
               <Button title="Invite a child" onPress={() => invite('child')} busy={busy} />
               <Button variant="secondary" title="Invite a parent" onPress={() => invite('parent')} busy={busy} />
               <ThemedText type="small" themeColor="textSecondary">
-                Children sign in with the family code and family PIN below, and you approve them – no email needed.
+                Children sign in with their own code (on their card above) and the family PIN below, and you approve
+                them – no email needed.
                 Parents create an account with email and enter their invite code. Tap a colour dot to change a colour.
               </ThemedText>
             </View>
           )}
 
-          {isParent && familyCode && (
+          {isParent && (
             <ThemedView type="backgroundElement" style={[styles.card, styles.section]}>
               <ThemedText type="smallBold">Kids&apos; sign-in</ThemedText>
-              <View style={styles.row}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Family code
-                </ThemedText>
-                <ThemedText type="code" selectable>
-                  {formatFamilyCode(familyCode)}
-                </ThemedText>
-              </View>
               <View style={styles.row}>
                 <ThemedText type="small" themeColor="textSecondary">
                   Family PIN
@@ -266,7 +289,8 @@ export default function FamilyScreen() {
               )}
               {pinNotice && <ThemedText type="small">{pinNotice}</ThemedText>}
               <ThemedText type="small" themeColor="textSecondary">
-                A child enters the code and PIN, and you get a notification to approve them. Keep both in the family.
+                Each child has their own sign-in code; the PIN is the same for all of them. When a child signs in, you
+                get a notification to approve them.
               </ThemedText>
             </ThemedView>
           )}

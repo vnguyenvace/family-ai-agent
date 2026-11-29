@@ -120,8 +120,8 @@ For App Store screenshots and demos: see [docs/DEMO.md](docs/DEMO.md) (`npm run 
 - Everyone reads only their own chat history. Chat is written by the Edge Function and kept 90 days.
 - New members join with an invite code from `invite_member()`. Parents sign up with email, then
   `claim_invite()`. **Children need no email, and a parent approves every sign-in**: parents set a
-  family PIN (`set_family_pin`); the child enters the family code (`households.family_code`), taps
-  their name and types the PIN. [kid-login](supabase/functions/kid-login/index.ts) opens a
+  family PIN (`set_family_pin`); each child has their own sign-in code (`family_members.kid_code`,
+  shown on their card; `new_kid_code` replaces it) and types it with the PIN. [kid-login](supabase/functions/kid-login/index.ts) opens a
   `kid_requests` row and pushes the parents, who approve or deny in the Family tab
   (`decide_kid_request`). The child's phone polls; once approved it gets a one-time token
   (`verifyOtp`), and on the first sign-in a login is created (`kid-<uuid>@kids.nbot.invalid`, never

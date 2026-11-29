@@ -1,10 +1,8 @@
 import { supabase } from './supabase';
 
-export { formatFamilyCode, isPin } from './kid-code';
+export { formatKidCode, isPin } from './kid-code';
 
-export type KidChild = { id: string; nickname: string; color: string | null };
-export type KidFamily = { family_name: string; pin_set: boolean; children: KidChild[] };
-export type KidRequest = { request_id: string; secret: string };
+export type KidRequest = { request_id: string; secret: string; nickname: string };
 export type KidStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'not_found';
 
 async function call<T>(body: Record<string, string>): Promise<T> {
@@ -20,14 +18,10 @@ async function call<T>(body: Record<string, string>): Promise<T> {
   return data as T;
 }
 
-export function kidFamily(familyCode: string) {
-  return call<KidFamily>({ action: 'family', family_code: familyCode.trim() });
-}
-
-/** Check the family PIN and ask the parents to approve. */
-export async function kidRequest(familyCode: string, memberId: string, pin: string) {
-  const req = await call<KidRequest>({ action: 'request', family_code: familyCode.trim(), member_id: memberId, pin });
-  rememberFamilyCode(familyCode);
+/** Check the child's sign-in code and the family PIN, and ask the parents to approve. */
+export async function kidRequest(kidCode: string, pin: string) {
+  const req = await call<KidRequest>({ action: 'request', kid_code: kidCode.trim(), pin });
+  rememberKidCode(kidCode);
   return req;
 }
 
@@ -45,7 +39,7 @@ export async function kidStatus(req: KidRequest): Promise<KidStatus> {
   return res.status;
 }
 
-const FAMILY_CODE_KEY = 'nbot.kid.familyCode';
-/** Remember the family code on this phone, so next time it's just "tap your name, enter the PIN". */
-export const rememberedFamilyCode = () => localStorage.getItem(FAMILY_CODE_KEY) ?? '';
-const rememberFamilyCode = (code: string) => localStorage.setItem(FAMILY_CODE_KEY, code.trim());
+const KID_CODE_KEY = 'nbot.kid.code';
+/** Remember the child's code on this phone, so next time it's just the PIN. */
+export const rememberedKidCode = () => localStorage.getItem(KID_CODE_KEY) ?? '';
+const rememberKidCode = (code: string) => localStorage.setItem(KID_CODE_KEY, code.trim());

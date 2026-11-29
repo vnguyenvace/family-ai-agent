@@ -99,14 +99,14 @@ isOneToOne: false
                   ]
                 },"family_members": {
                   Row: {
-                    "auth_user_id": string | null,"calendar_id": string | null,"calendar_name": string | null,"color": string | null,"created_at": string,"household_id": string,"id": string,"invite_code": string | null,"nickname": string,"push_token": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string
+                    "auth_user_id": string | null,"calendar_id": string | null,"calendar_name": string | null,"color": string | null,"created_at": string,"household_id": string,"id": string,"invite_code": string | null,"kid_code": string,"nickname": string,"push_token": string | null,"role": Database["public"]['Enums']["member_role"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auth_user_id"?: string | null,"calendar_id"?: string | null,"calendar_name"?: string | null,"color"?: string | null,"created_at"?: string,"household_id": string,"id"?: string,"invite_code"?: string | null,"nickname": string,"push_token"?: string | null,"role": Database["public"]['Enums']["member_role"],"updated_at"?: string
+                    "auth_user_id"?: string | null,"calendar_id"?: string | null,"calendar_name"?: string | null,"color"?: string | null,"created_at"?: string,"household_id": string,"id"?: string,"invite_code"?: string | null,"kid_code"?: string,"nickname": string,"push_token"?: string | null,"role": Database["public"]['Enums']["member_role"],"updated_at"?: string
                   }
                   Update: {
-                    "auth_user_id"?: string | null,"calendar_id"?: string | null,"calendar_name"?: string | null,"color"?: string | null,"created_at"?: string,"household_id"?: string,"id"?: string,"invite_code"?: string | null,"nickname"?: string,"push_token"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string
+                    "auth_user_id"?: string | null,"calendar_id"?: string | null,"calendar_name"?: string | null,"color"?: string | null,"created_at"?: string,"household_id"?: string,"id"?: string,"invite_code"?: string | null,"kid_code"?: string,"nickname"?: string,"push_token"?: string | null,"role"?: Database["public"]['Enums']["member_role"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -151,14 +151,14 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"evening_time": string,"family_code": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
+                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"evening_time": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"family_code"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Update: {
-                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"family_code"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Relationships: [
                     {
@@ -388,19 +388,17 @@ isOneToOne: false
 "invite_member":
 { Args: { "p_nickname": string,"p_role": Database["public"]['Enums']["member_role"] }; Returns: string
                            },
-"kid_family":
-{ Args: { "p_family_code": string }; Returns: {
-              "color": string,"family_name": string,"member_id": string,"nickname": string,"pin_set": boolean
-            }[]
-                           },
 "kid_link_user":
 { Args: { "p_member": string,"p_user": string }; Returns: boolean
                            },
 "kid_request":
-{ Args: { "p_family_code": string,"p_member": string,"p_pin": string,"p_secret_hash": string }; Returns: Json
+{ Args: { "p_kid_code": string,"p_pin": string,"p_secret_hash": string }; Returns: Json
                            },
 "kid_request_status":
 { Args: { "p_request": string,"p_secret_hash": string }; Returns: Json
+                           },
+"new_kid_code":
+{ Args: { "p_member": string }; Returns: string
                            },
 "propose_event":
 { Args: { "p_ends_at"?: string,"p_location_label"?: string,"p_starts_at": string,"p_title": string,"p_type": Database["public"]['Enums']["event_type"] }; Returns: string

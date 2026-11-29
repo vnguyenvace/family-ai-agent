@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field } from '@/components/form';
@@ -8,25 +8,13 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import {
-  isPin,
-  kidFamily,
-  kidRequest,
-  kidStatus,
-  rememberedFamilyCode,
-  type KidChild,
-  type KidFamily,
-  type KidRequest,
-} from '@/lib/kid-login';
-import { colorOf } from '@/lib/member-colors';
+import { isPin, kidRequest, kidStatus, rememberedKidCode, type KidRequest } from '@/lib/kid-login';
 
 const POLL_MS = 3000;
 
 export default function KidSignInScreen() {
   const theme = useTheme();
-  const [familyCode, setFamilyCode] = useState(rememberedFamilyCode);
-  const [family, setFamily] = useState<KidFamily | null>(null);
-  const [child, setChild] = useState<KidChild | null>(null);
+  const [kidCode, setKidCode] = useState(rememberedKidCode);
   const [pin, setPin] = useState('');
   const [request, setRequest] = useState<KidRequest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,35 +58,24 @@ export default function KidSignInScreen() {
     setBusy(false);
   }
 
-  const findFamily = () =>
-    attempt(async () => {
-      if (!familyCode.trim()) throw new Error('Enter your family code.');
-      const f = await kidFamily(familyCode);
-      setFamily(f);
-      setChild(f.children.length === 1 ? f.children[0] : null);
-      if (!f.children.length) throw new Error('No children in this family yet. Ask a parent to add you first.');
-    });
-
   const ask = () =>
     attempt(async () => {
-      if (!child) return;
+      if (!kidCode.trim()) throw new Error('Enter your sign-in code.');
       if (!isPin(pin)) throw new Error('Enter the family PIN.');
       try {
-        setRequest(await kidRequest(familyCode, child.id, pin));
+        setRequest(await kidRequest(kidCode, pin));
       } finally {
         setPin('');
       }
     });
 
-  function startOver() {
-    setFamily(null);
-    setChild(null);
+  function cancel() {
     setPin('');
     setRequest(null);
     setError(null);
   }
 
-  const title = request ? 'Ask a parent' : family ? 'Who are you?' : 'Kids sign in';
+  const title = request ? `Hi ${request.nickname}!` : 'Kids sign in';
 
   return (
     <ThemedView style={styles.flex}>
@@ -112,77 +89,37 @@ export default function KidSignInScreen() {
             {request ? (
               <>
                 <ActivityIndicator size="large" color={theme.text} />
-                <ThemedText style={styles.center}>
-                  Waiting for a parent to approve{child ? `, ${child.nickname}` : ''}…
-                </ThemedText>
+                <ThemedText style={styles.center}>Waiting for a parent to approve…</ThemedText>
                 <ThemedText themeColor="textSecondary" style={styles.center}>
                   Mum or Dad gets a notification. They can also approve you in the Family tab.
                 </ThemedText>
-                <Button variant="secondary" title="Cancel" onPress={startOver} />
-              </>
-            ) : !family ? (
-              <>
-                <ThemedText themeColor="textSecondary" style={styles.center}>
-                  Enter your family code. A parent can find it in the Family tab.
-                </ThemedText>
-                <Field
-                  placeholder="Family code"
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  value={familyCode}
-                  onChangeText={setFamilyCode}
-                  onSubmitEditing={findFamily}
-                />
-                <ErrorText message={error} />
-                <Button title="Next" onPress={findFamily} busy={busy} />
+                <Button variant="secondary" title="Cancel" onPress={cancel} />
               </>
             ) : (
               <>
                 <ThemedText themeColor="textSecondary" style={styles.center}>
-                  {family.family_name}
+                  Enter your own sign-in code and the family PIN. A parent can find your code in the Family tab.
                 </ThemedText>
-                <View style={styles.names}>
-                  {family.children.map((c) => {
-                    const selected = child?.id === c.id;
-                    return (
-                      <Pressable
-                        key={c.id}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        onPress={() => {
-                          setChild(c);
-                          setError(null);
-                        }}
-                        style={[
-                          styles.name,
-                          { borderColor: colorOf(c), backgroundColor: selected ? colorOf(c) : 'transparent' },
-                        ]}>
-                        <ThemedText type="smallBold" style={selected ? styles.selectedText : undefined}>
-                          {c.nickname}
-                        </ThemedText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                {child && (
-                  <>
-                    <Field
-                      placeholder="Family PIN"
-                      keyboardType="number-pad"
-                      secureTextEntry
-                      maxLength={6}
-                      textContentType="oneTimeCode"
-                      value={pin}
-                      onChangeText={(v) => setPin(v.replace(/[^0-9]/g, ''))}
-                      onSubmitEditing={ask}
-                      style={pin ? styles.pin : undefined}
-                    />
-                    <ErrorText message={error} />
-                    <Button title="Ask a parent to let me in" onPress={ask} busy={busy} />
-                  </>
-                )}
-                {!child && <ErrorText message={error} />}
-                <Button variant="secondary" title="Different family code" onPress={startOver} />
+                <Field
+                  placeholder="My sign-in code"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  value={kidCode}
+                  onChangeText={setKidCode}
+                />
+                <Field
+                  placeholder="Family PIN"
+                  keyboardType="number-pad"
+                  secureTextEntry
+                  maxLength={6}
+                  textContentType="oneTimeCode"
+                  value={pin}
+                  onChangeText={(v) => setPin(v.replace(/[^0-9]/g, ''))}
+                  onSubmitEditing={ask}
+                  style={pin ? styles.pin : undefined}
+                />
+                <ErrorText message={error} />
+                <Button title="Ask a parent to let me in" onPress={ask} busy={busy} />
               </>
             )}
 
@@ -203,8 +140,5 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, justifyContent: 'center', padding: Spacing.four, gap: Spacing.three },
   center: { textAlign: 'center' },
   pin: { fontSize: 22, letterSpacing: 8, textAlign: 'center' },
-  names: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, justifyContent: 'center' },
-  name: { borderWidth: 2, borderRadius: 999, paddingHorizontal: Spacing.four, paddingVertical: Spacing.two },
-  selectedText: { color: '#FFFFFF' },
   back: { alignItems: 'center', paddingVertical: Spacing.two },
 });

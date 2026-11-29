@@ -86,8 +86,8 @@ export default {
           kind: "approval" as const,
           ref: action.id,
           title: `${me.nickname} added an event`,
-          body: `“${action.payload.title}” – ${when}. Tap to approve or change it.`,
-          url: "/chat",
+          body: `“${action.payload.title}” – ${when}. Tap to approve it.`,
+          url: "/",
         })));
       } catch (e) {
         console.error("approval push failed", e); // never block the child's confirmation on a push

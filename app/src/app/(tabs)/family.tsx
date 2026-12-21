@@ -8,7 +8,7 @@ import { Button, ErrorText, Field } from '@/components/form';
 import { VoiceSection } from '@/components/voice-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Readable, Spacing } from '@/constants/theme';
 import { formatKidCode, isPin } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
@@ -153,7 +153,7 @@ export default function FamilyScreen() {
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, Readable]} keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle">{isParent ? 'Family' : 'Me'}</ThemedText>
 
           {requests.map((r) => {
@@ -210,7 +210,9 @@ export default function FamilyScreen() {
               )}
               {m.invite_code && m.role === 'parent' && (
                 <ThemedText type="small" themeColor="textSecondary">
-                  Invite code: <ThemedText type="code">{m.invite_code}</ThemedText>
+                  Invite code: <ThemedText type="code" selectable>
+                    {formatKidCode(m.invite_code)}
+                  </ThemedText>
                 </ThemedText>
               )}
               {isParent && m.role === 'child' && (

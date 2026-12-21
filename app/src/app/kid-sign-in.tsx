@@ -6,15 +6,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, ErrorText, Field } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { FormColumn, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { codeInput } from '@/lib/kid-code';
 import { isPin, kidRequest, kidStatus, rememberedKidCode, type KidRequest } from '@/lib/kid-login';
 
 const POLL_MS = 3000;
 
 export default function KidSignInScreen() {
   const theme = useTheme();
-  const [kidCode, setKidCode] = useState(rememberedKidCode);
+  const [kidCode, setKidCode] = useState(() => codeInput(rememberedKidCode()));
   const [pin, setPin] = useState('');
   const [request, setRequest] = useState<KidRequest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,7 +82,7 @@ export default function KidSignInScreen() {
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-          <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.container, FormColumn]} keyboardShouldPersistTaps="handled">
             <ThemedText type="title" style={styles.center}>
               {title}
             </ThemedText>
@@ -101,11 +102,14 @@ export default function KidSignInScreen() {
                   Enter your own sign-in code and the family PIN. A parent can find your code in the Family tab.
                 </ThemedText>
                 <Field
-                  placeholder="My sign-in code"
+                  placeholder="My sign-in code (XXXX-XXXX)"
                   autoCapitalize="characters"
                   autoCorrect={false}
+                  autoComplete="off"
+                  maxLength={9}
                   value={kidCode}
-                  onChangeText={setKidCode}
+                  onChangeText={(v) => setKidCode(codeInput(v))}
+                  style={kidCode ? styles.code : undefined}
                 />
                 <Field
                   placeholder="Family PIN"
@@ -140,5 +144,6 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, justifyContent: 'center', padding: Spacing.four, gap: Spacing.three },
   center: { textAlign: 'center' },
   pin: { fontSize: 22, letterSpacing: 8, textAlign: 'center' },
+  code: { fontSize: 22, letterSpacing: 4, textAlign: 'center' },
   back: { alignItems: 'center', paddingVertical: Spacing.two },
 });

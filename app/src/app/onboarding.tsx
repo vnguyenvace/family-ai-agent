@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, ErrorText, Field } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { FormColumn, Spacing } from '@/constants/theme';
+import { codeInput, plainCode } from '@/lib/kid-code';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -24,7 +25,7 @@ export default function OnboardingScreen() {
     setError(null);
     const { error } =
       mode === 'join'
-        ? await supabase.rpc('claim_invite', { p_code: code })
+        ? await supabase.rpc('claim_invite', { p_code: plainCode(code) })
         : await supabase.rpc('create_household', {
             p_name: familyName.trim(),
             p_nickname: nickname.trim(),
@@ -40,7 +41,7 @@ export default function OnboardingScreen() {
       <SafeAreaView style={styles.flex}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.container}>
+          style={[styles.container, FormColumn]}>
           {mode === 'join' ? (
             <>
               <ThemedText type="subtitle">Join your family</ThemedText>
@@ -48,10 +49,14 @@ export default function OnboardingScreen() {
                 Enter the invite code a parent gave you.
               </ThemedText>
               <Field
-                placeholder="Invite code"
+                placeholder="Invite code (XXXX-XXXX)"
                 autoCapitalize="characters"
+                autoCorrect={false}
+                autoComplete="off"
+                maxLength={9}
                 value={code}
-                onChangeText={setCode}
+                onChangeText={(v) => setCode(codeInput(v))}
+                style={code ? styles.code : undefined}
               />
             </>
           ) : (
@@ -79,6 +84,7 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
+  code: { fontSize: 22, letterSpacing: 4, textAlign: 'center' },
   flex: { flex: 1 },
   container: {
     flex: 1,

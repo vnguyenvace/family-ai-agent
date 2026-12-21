@@ -27,6 +27,7 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!!session && !!member}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="calendar" />
       </Stack.Protected>
     </Stack>
   );

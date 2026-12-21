@@ -63,3 +63,13 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+/**
+ * Wide screens (the iPhone Duo's inner screen is about 670 points wide, a Pro Max 440):
+ * lists and chat stop at a readable width, sign-in forms stay phone-sized, both centred.
+ * On normal iPhones these do nothing.
+ */
+export const Readable = { width: '100%', maxWidth: 720, alignSelf: 'center' } as const;
+export const FormColumn = { width: '100%', maxWidth: 440, alignSelf: 'center' } as const;
+/** From this width the Full calendar uses roomier day cells and a 4-column year. */
+export const WideScreen = 600;

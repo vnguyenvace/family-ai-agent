@@ -17,7 +17,7 @@ import { SymbolView } from 'expo-symbols';
 import { ActionCard } from '@/components/action-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Readable, Spacing } from '@/constants/theme';
 import { useDictation } from '@/hooks/use-dictation';
 import { useTheme } from '@/hooks/use-theme';
 import { syncCalendars } from '@/lib/calendar-sync';
@@ -160,7 +160,7 @@ export default function ChatScreen() {
     <ThemedView style={styles.flex}>
       {/* Bottom edge: inside native tabs this includes the floating tab bar. */}
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={[styles.flex, Readable]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {loading ? (
             <ActivityIndicator style={styles.flex} />
           ) : (

@@ -1,23 +1,20 @@
-import { useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { EventRow } from '@/components/event-row';
 import { Button } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Readable, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Database } from '@/lib/database.types';
 import { syncCalendars } from '@/lib/calendar-sync';
 import { groupByDay } from '@/lib/day-groups';
-import { colorOf, FAMILY_COLOR } from '@/lib/member-colors';
+import { loadOccurrences, type Person, type Row } from '@/lib/occurrences';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-type Occurrence = Database['public']['Functions']['event_occurrences']['Returns'][number];
-type Person = { id: string; nickname: string; color: string | null };
-type Row = Occurrence & { people: Person[] };
 type PendingEvent = { id: string; title: string; starts_at: string; all_day: boolean; people: Person[] };
 
 const DAYS = 7;
@@ -42,19 +39,8 @@ export default function TodayScreen() {
     const from = new Date(now);
     from.setHours(0, 0, 0, 0);
     const to = new Date(from.getTime() + DAYS * 24 * 60 * 60 * 1000);
-    // Repeats expanded and one-off changes applied, filtered by RLS.
-    const { data, error } = await supabase.rpc('event_occurrences', {
-      p_from: from.toISOString(),
-      p_to: to.toISOString(),
-    });
-    if (error) console.warn(error.message);
-    // Who each event is for, with their colour (RLS: a child only sees themself).
-    const ids = [...new Set((data ?? []).map((o) => o.event_id))];
-    const [{ data: links }, { data: people }, { data: pending }] = await Promise.all([
-      ids.length
-        ? supabase.from('event_members').select('event_id, member_id').in('event_id', ids)
-        : Promise.resolve({ data: [] as { event_id: string; member_id: string }[] }),
-      supabase.from('family_members').select('id, nickname, color'),
+    const [{ rows, people }, { data: pending }] = await Promise.all([
+      loadOccurrences(from, to),
       isParent
         ? supabase
             .from('events')
@@ -63,22 +49,14 @@ export default function TodayScreen() {
             .order('starts_at')
         : Promise.resolve({ data: [] }),
     ]);
-    const person = (id: string) => (people ?? []).find((p) => p.id === id);
+    const person = (id: string) => people.find((p) => p.id === id);
     setWaiting(
       (pending ?? []).map(({ event_members, ...e }) => ({
         ...e,
         people: event_members.map((l) => person(l.member_id)).filter((p): p is Person => !!p),
       })),
     );
-    setEvents(
-      (data ?? []).map((o) => ({
-        ...o,
-        people: (links ?? [])
-          .filter((l) => l.event_id === o.event_id)
-          .map((l) => person(l.member_id))
-          .filter((p): p is Person => !!p),
-      })),
-    );
+    setEvents(rows);
     setLoadedAt(now);
     setRefreshing(false);
   }, [isParent]);
@@ -117,13 +95,20 @@ export default function TodayScreen() {
         <SectionList
           sections={sections}
           keyExtractor={(e) => `${e.event_id}:${e.occurrence_date}`}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, Readable]}
           stickySectionHeadersEnabled
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
           ListHeaderComponent={
             <View style={styles.header}>
               <ThemedText type="subtitle">Hi {member?.nickname}</ThemedText>
-              <ThemedText themeColor="textSecondary">Your next 7 days</ThemedText>
+              <View style={styles.subhead}>
+                <ThemedText themeColor="textSecondary">Your next 7 days</ThemedText>
+                <Link href="/calendar" asChild>
+                  <Pressable accessibilityRole="button" hitSlop={8}>
+                    <ThemedText style={styles.link}>Full calendar</ThemedText>
+                  </Pressable>
+                </Link>
+              </View>
               {waiting.length > 0 && (
                 <View style={styles.waiting}>
                   <ThemedText type="smallBold">Waiting for your OK</ThemedText>
@@ -165,48 +150,12 @@ export default function TodayScreen() {
               </ThemedText>
             )
           }
-          renderItem={({ item }) => {
-            const start = new Date(item.starts_at);
-            const end = item.ends_at ? new Date(item.ends_at) : null;
-            const who = item.people.length ? item.people.map((p) => p.nickname).join(', ') : 'Family';
-            const details = [
-              who,
-              item.location_label,
-              item.changed ? 'changed this time' : null,
-              item.status === 'pending' ? (isParent ? 'needs your OK (top of this page)' : 'waiting for a parent') : null,
-            ].filter(Boolean);
-            return (
-              <View style={styles.row}>
-                <View style={styles.time}>
-                  {item.all_day ? (
-                    <ThemedText type="small">all-day</ThemedText>
-                  ) : (
-                    <>
-                      <ThemedText type="small">{timeFmt.format(start)}</ThemedText>
-                      {end && (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {timeFmt.format(end)}
-                        </ThemedText>
-                      )}
-                    </>
-                  )}
-                </View>
-                <View style={styles.bars}>
-                  {(item.people.length ? item.people : [null]).map((p, i) => (
-                    <View key={p?.id ?? i} style={[styles.bar, { backgroundColor: p ? colorOf(p) : FAMILY_COLOR }]} />
-                  ))}
-                </View>
-                <View style={styles.flex}>
-                  <ThemedText type="smallBold" style={item.status === 'pending' ? styles.pending : undefined}>
-                    {item.title}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {details.join(' · ')}
-                  </ThemedText>
-                </View>
-              </View>
-            );
-          }}
+          renderItem={({ item }) => (
+            <EventRow
+              item={item}
+              pendingLabel={isParent ? 'needs your OK (top of this page)' : 'waiting for a parent'}
+            />
+          )}
         />
       </SafeAreaView>
     </ThemedView>
@@ -219,11 +168,8 @@ const styles = StyleSheet.create({
   header: { gap: Spacing.one, marginBottom: Spacing.three },
   dayHeader: { paddingTop: Spacing.three, paddingBottom: Spacing.one, borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { paddingVertical: Spacing.two, paddingLeft: 72 },
-  row: { flexDirection: 'row', alignItems: 'stretch', gap: Spacing.two, paddingVertical: Spacing.two },
-  time: { width: 64, alignItems: 'flex-end' },
-  bars: { flexDirection: 'row', gap: 2 },
-  bar: { width: 4, borderRadius: 2 },
-  pending: { opacity: 0.6 },
+  subhead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  link: { color: '#1A73E8', fontWeight: '600' },
   waiting: { gap: Spacing.two, marginTop: Spacing.three },
   card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one, borderWidth: 2, borderColor: '#1A73E8' },
   buttons: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },

@@ -41,14 +41,14 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: primary ? theme.text : theme.backgroundElement,
+          backgroundColor: primary ? theme.accent : theme.backgroundElement,
           opacity: pressed || busy ? 0.6 : 1,
         },
       ]}>
       {busy ? (
-        <ActivityIndicator color={primary ? theme.background : theme.text} />
+        <ActivityIndicator color={primary ? theme.onAccent : theme.text} />
       ) : (
-        <ThemedText style={{ color: primary ? theme.background : theme.text, fontWeight: '600' }}>
+        <ThemedText style={{ color: primary ? theme.onAccent : theme.text, fontWeight: '600' }}>
           {title}
         </ThemedText>
       )}
@@ -57,8 +57,9 @@ export function Button({
 }
 
 export function ErrorText({ message }: { message: string | null }) {
+  const theme = useTheme();
   if (!message) return null;
-  return <ThemedText style={styles.error}>{message}</ThemedText>;
+  return <ThemedText style={{ color: theme.danger }}>{message}</ThemedText>;
 }
 
 const styles = StyleSheet.create({
@@ -73,5 +74,4 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.three,
     alignItems: 'center',
   },
-  error: { color: '#D93025' },
 });

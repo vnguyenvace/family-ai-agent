@@ -1,12 +1,13 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AskBar } from '@/components/ask-bar';
 import { EventRow } from '@/components/event-row';
-import { NextUpCard } from '@/components/next-up-card';
 import { Button } from '@/components/form';
+import { TodayStrip } from '@/components/today-strip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Readable, Spacing } from '@/constants/theme';
@@ -15,6 +16,7 @@ import { syncCalendars } from '@/lib/calendar-sync';
 import { groupByDay } from '@/lib/day-groups';
 import { loadOccurrences, type Person, type Row } from '@/lib/occurrences';
 import { useSession } from '@/lib/session';
+import { suggestionsFor } from '@/lib/suggestions';
 import { supabase } from '@/lib/supabase';
 
 type PendingEvent = { id: string; title: string; starts_at: string; all_day: boolean; people: Person[] };
@@ -22,9 +24,14 @@ type PendingEvent = { id: string; title: string; starts_at: string; all_day: boo
 const DAYS = 7;
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const longDateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+const greeting = (at: Date) => (at.getHours() < 12 ? 'Good morning' : at.getHours() < 18 ? 'Good afternoon' : 'Good evening');
 const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** The next 7 days, one section per day like the iOS Calendar list. RLS decides what each person sees. */
+/**
+ * Today: today's events as big swipeable cards, then the rest of the week as a list,
+ * with a bar at the bottom to ask the assistant. RLS decides what each person sees.
+ */
 export default function TodayScreen() {
   const theme = useTheme();
   const { member } = useSession();
@@ -33,6 +40,7 @@ export default function TodayScreen() {
   const [waiting, setWaiting] = useState<PendingEvent[]>([]); // events children added, for a parent to OK
   const [refreshing, setRefreshing] = useState(false);
   const [loadedAt, setLoadedAt] = useState(() => new Date());
+  const [names, setNames] = useState<string[]>([]); // helps dictation spell the family's names
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -59,6 +67,7 @@ export default function TodayScreen() {
       })),
     );
     setEvents(rows);
+    setNames(people.map((p) => p.nickname));
     setLoadedAt(now);
     setRefreshing(false);
   }, [isParent]);
@@ -92,76 +101,99 @@ export default function TodayScreen() {
 
   const sections = useMemo(() => groupByDay(events, loadedAt, deviceTimeZone, DAYS), [events, loadedAt]);
 
+  const todayEvents = sections[0]?.data ?? [];
+  const comingUp = sections.slice(1);
+  const later = comingUp.find((d) => d.data.length)?.data[0] ?? null;
+  const pendingLabel = isParent ? 'needs your OK (above)' : 'waiting for a parent';
+
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <SectionList
-          sections={sections}
-          keyExtractor={(e) => `${e.event_id}:${e.occurrence_date}`}
-          contentContainerStyle={[styles.list, Readable]}
-          stickySectionHeadersEnabled
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
-          ListHeaderComponent={
-            <View style={styles.header}>
-              <ThemedText type="subtitle">Hi {member?.nickname}</ThemedText>
-              <View style={styles.subhead}>
-                <ThemedText themeColor="textSecondary">Your next 7 days</ThemedText>
-                <Link href="/calendar" asChild>
-                  <Pressable accessibilityRole="button" hitSlop={8}>
-                    <ThemedText style={styles.link}>Full calendar</ThemedText>
-                  </Pressable>
-                </Link>
-              </View>
-              {!isParent && <NextUpCard events={events} />}
-              {waiting.length > 0 && (
-                <View style={styles.waiting}>
-                  <ThemedText type="smallBold">Waiting for your OK</ThemedText>
-                  {waiting.map((e) => (
-                    <ThemedView key={e.id} type="backgroundElement" style={styles.card}>
-                      <ThemedText type="smallBold">{e.title}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {[
-                          e.people.map((p) => p.nickname).join(', ') || 'Family',
-                          dayFmt.format(new Date(e.starts_at)) +
-                            (e.all_day ? '' : `, ${timeFmt.format(new Date(e.starts_at))}`),
-                        ].join(' · ')}
-                      </ThemedText>
-                      <View style={styles.buttons}>
-                        <View style={styles.flex}>
-                          <Button title="Approve" onPress={() => review(e, true)} />
-                        </View>
-                        <View style={styles.flex}>
-                          <Button variant="secondary" title="Decline" onPress={() => confirmDecline(e)} />
+        <KeyboardAvoidingView style={[styles.flex, Readable]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <SectionList
+            sections={comingUp}
+            keyExtractor={(e) => `${e.event_id}:${e.occurrence_date}`}
+            contentContainerStyle={styles.list}
+            stickySectionHeadersEnabled
+            keyboardShouldPersistTaps="handled"
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
+            ListHeaderComponent={
+              <View style={styles.header}>
+                <View>
+                  <ThemedText type="subtitle">
+                    {greeting(loadedAt)}, {member?.nickname}
+                  </ThemedText>
+                  <ThemedText themeColor="textSecondary">{longDateFmt.format(loadedAt)}</ThemedText>
+                </View>
+
+                <View style={styles.sectionHead}>
+                  <ThemedText type="smallBold" style={{ color: theme.today }}>
+                    TODAY
+                  </ThemedText>
+                  {todayEvents.length > 0 && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {todayEvents.length} {todayEvents.length === 1 ? 'event' : 'events'}
+                    </ThemedText>
+                  )}
+                </View>
+                <TodayStrip events={todayEvents} later={later} pendingLabel={pendingLabel} />
+
+                {waiting.length > 0 && (
+                  <View style={styles.waiting}>
+                    <ThemedText type="smallBold">Waiting for your OK</ThemedText>
+                    {waiting.map((e) => (
+                      <View key={e.id} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.accent }]}>
+                        <ThemedText type="smallBold">{e.title}</ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {[
+                            e.people.map((p) => p.nickname).join(', ') || 'Family',
+                            dayFmt.format(new Date(e.starts_at)) +
+                              (e.all_day ? '' : `, ${timeFmt.format(new Date(e.starts_at))}`),
+                          ].join(' · ')}
+                        </ThemedText>
+                        <View style={styles.buttons}>
+                          <View style={styles.flex}>
+                            <Button title="Approve" onPress={() => review(e, true)} />
+                          </View>
+                          <View style={styles.flex}>
+                            <Button variant="secondary" title="Decline" onPress={() => confirmDecline(e)} />
+                          </View>
                         </View>
                       </View>
-                    </ThemedView>
-                  ))}
+                    ))}
+                  </View>
+                )}
+
+                <View style={[styles.sectionHead, styles.comingUpHead]}>
+                  <ThemedText type="smallBold" themeColor="textSecondary">
+                    COMING UP
+                  </ThemedText>
+                  <Link href="/calendar" asChild>
+                    <Pressable accessibilityRole="button" hitSlop={8}>
+                      <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                        Full calendar ›
+                      </ThemedText>
+                    </Pressable>
+                  </Link>
                 </View>
-              )}
-            </View>
-          }
-          renderSectionHeader={({ section }) => (
-            <ThemedView style={[styles.dayHeader, { borderBottomColor: theme.backgroundSelected }]}>
-              <ThemedText type="smallBold" style={section.title === 'Today' ? { color: '#D93025' } : undefined}>
-                {section.title}
-              </ThemedText>
-            </ThemedView>
-          )}
-          renderSectionFooter={({ section }) =>
-            section.data.length ? null : (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-                No events
-              </ThemedText>
-            )
-          }
-          renderItem={({ item }) => (
-            <EventRow
-              item={item}
-              pendingLabel={isParent ? 'needs your OK (top of this page)' : 'waiting for a parent'}
-              emoji={!isParent}
-            />
-          )}
-        />
+              </View>
+            }
+            renderSectionHeader={({ section }) => (
+              <ThemedView style={[styles.dayHeader, { borderBottomColor: theme.backgroundSelected }]}>
+                <ThemedText type="smallBold">{section.title}</ThemedText>
+              </ThemedView>
+            )}
+            renderSectionFooter={({ section }) =>
+              section.data.length ? null : (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+                  Nothing planned
+                </ThemedText>
+              )
+            }
+            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={!isParent} />}
+          />
+          <AskBar suggestions={suggestionsFor(member?.role)} names={names} />
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -170,12 +202,12 @@ export default function TodayScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.four },
-  header: { gap: Spacing.one, marginBottom: Spacing.three },
+  header: { gap: Spacing.three, marginBottom: Spacing.one, paddingTop: Spacing.two },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: -Spacing.one },
+  comingUpHead: { marginTop: Spacing.two },
   dayHeader: { paddingTop: Spacing.three, paddingBottom: Spacing.one, borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { paddingVertical: Spacing.two, paddingLeft: 72 },
-  subhead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  link: { color: '#1A73E8', fontWeight: '600' },
-  waiting: { gap: Spacing.two, marginTop: Spacing.three },
-  card: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.one, borderWidth: 2, borderColor: '#1A73E8' },
+  waiting: { gap: Spacing.two },
+  card: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one, borderWidth: 1.5 },
   buttons: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
 });

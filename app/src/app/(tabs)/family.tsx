@@ -10,6 +10,7 @@ import { QrCode } from '@/components/qr-code';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Readable, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { formatKidCode, isPin, kidSignInLink } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
@@ -18,6 +19,7 @@ import { supabase, type Member } from '@/lib/supabase';
 type KidRequestRow = { id: string; member_id: string; created_at: string };
 
 export default function FamilyScreen() {
+  const theme = useTheme();
   const { member, signOut } = useSession();
   const isParent = member?.role === 'parent';
   const [members, setMembers] = useState<Member[]>([]);
@@ -161,7 +163,7 @@ export default function FamilyScreen() {
           {requests.map((r) => {
             const kid = members.find((m) => m.id === r.member_id);
             return (
-              <ThemedView key={r.id} type="backgroundElement" style={[styles.card, styles.request]}>
+              <ThemedView key={r.id} type="backgroundElement" style={[styles.card, styles.request, { borderColor: theme.accent }]}>
                 <ThemedText type="smallBold">{kid?.nickname ?? 'A child'} wants to sign in</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
                   They typed the family PIN on a phone. Only approve if you know it&apos;s them.
@@ -231,12 +233,12 @@ export default function FamilyScreen() {
                         accessibilityRole="button"
                         onPress={() => setQrFor((id) => (id === m.id ? null : m.id))}
                         hitSlop={6}>
-                        <ThemedText type="small" style={styles.link}>
+                        <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
                           {qrFor === m.id ? 'Hide QR' : 'QR code'}
                         </ThemedText>
                       </Pressable>
                       <Pressable accessibilityRole="button" onPress={() => confirmNewCode(m)} hitSlop={6}>
-                        <ThemedText type="small" style={styles.link}>
+                        <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
                           New code
                         </ThemedText>
                       </Pressable>
@@ -292,7 +294,7 @@ export default function FamilyScreen() {
                     setPinNotice(null);
                   }}
                   hitSlop={6}>
-                  <ThemedText type="small" style={styles.link}>
+                  <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
                     {pinSet ? '•••• Change' : 'Set the PIN'}
                   </ThemedText>
                 </Pressable>
@@ -325,7 +327,7 @@ export default function FamilyScreen() {
           <View style={styles.section}>
             <Button variant="secondary" title="Sign out" onPress={signOut} />
             <Pressable accessibilityRole="button" onPress={confirmDelete} disabled={busy} style={styles.danger}>
-              <ThemedText type="small" style={styles.dangerText}>
+              <ThemedText type="small" style={{ color: theme.danger }}>
                 Delete my account
               </ThemedText>
             </Pressable>
@@ -347,12 +349,11 @@ const styles = StyleSheet.create({
   swatch: { width: 30, height: 30, borderRadius: 15 },
   swatchSelected: { borderWidth: 3, borderColor: '#FFFFFF', outlineWidth: 2, outlineColor: '#000000' },
   section: { gap: Spacing.two, marginTop: Spacing.four },
-  link: { color: '#1A73E8' },
+  link: {},
   links: { flexDirection: 'row', gap: Spacing.three },
   qr: { gap: Spacing.two, marginTop: Spacing.two, alignItems: 'center' },
   center: { textAlign: 'center' },
-  request: { borderWidth: 2, borderColor: '#1A73E8' },
+  request: { borderWidth: 2 },
   pinRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', marginTop: Spacing.one },
   danger: { alignItems: 'center', paddingVertical: Spacing.three },
-  dangerText: { color: '#D93025' },
 });

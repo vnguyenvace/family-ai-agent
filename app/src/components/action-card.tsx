@@ -6,10 +6,10 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ProposedAction } from '@/lib/chat';
 
-const STATUS: Record<Exclude<ProposedAction['status'], 'pending'>, { label: string; symbol: 'checkmark.circle.fill' | 'xmark.circle' | 'exclamationmark.triangle.fill'; color: string }> = {
-  confirmed: { label: 'Done', symbol: 'checkmark.circle.fill', color: '#1E8E3E' },
-  cancelled: { label: 'Cancelled', symbol: 'xmark.circle', color: '#80868B' },
-  failed: { label: "Couldn't do this", symbol: 'exclamationmark.triangle.fill', color: '#D93025' },
+const STATUS: Record<Exclude<ProposedAction['status'], 'pending'>, { label: string; symbol: 'checkmark.circle.fill' | 'xmark.circle' | 'exclamationmark.triangle.fill'; color: 'success' | 'textSecondary' | 'danger' }> = {
+  confirmed: { label: 'Done', symbol: 'checkmark.circle.fill', color: 'success' },
+  cancelled: { label: 'Cancelled', symbol: 'xmark.circle', color: 'textSecondary' },
+  failed: { label: "Couldn't do this", symbol: 'exclamationmark.triangle.fill', color: 'danger' },
 };
 
 /** A change the agent proposed. Nothing happens until Confirm is tapped. */
@@ -26,14 +26,14 @@ export function ActionCard({
   const done = action.status !== 'pending' ? STATUS[action.status] : null;
 
   return (
-    <View style={[styles.card, { borderColor: theme.backgroundSelected, backgroundColor: theme.background }]}>
+    <View style={[styles.card, { borderColor: theme.backgroundSelected, backgroundColor: theme.surface }]}>
       <ThemedText type="small" style={done?.label === 'Cancelled' ? styles.struck : undefined}>
         {action.summary}
       </ThemedText>
       {done ? (
         <View style={styles.status}>
-          <SymbolView name={done.symbol} size={16} tintColor={done.color} />
-          <ThemedText type="small" style={{ color: done.color }}>
+          <SymbolView name={done.symbol} size={16} tintColor={theme[done.color]} />
+          <ThemedText type="small" style={{ color: theme[done.color] }}>
             {done.label}
             {action.error ? ` – ${action.error}` : ''}
           </ThemedText>
@@ -45,8 +45,8 @@ export function ActionCard({
           <Pressable
             accessibilityRole="button"
             onPress={() => onDecide('confirm')}
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.text, opacity: pressed ? 0.6 : 1 }]}>
-            <ThemedText type="smallBold" style={{ color: theme.background }}>
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.accent, opacity: pressed ? 0.6 : 1 }]}>
+            <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
               Confirm
             </ThemedText>
           </Pressable>

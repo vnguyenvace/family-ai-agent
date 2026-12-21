@@ -7,20 +7,38 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+/**
+ * Calm palette: warm paper background, soft stone elements, and the nBOT logo's navy
+ * as the accent. "today" is a gentle terracotta for what's happening now.
+ */
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#1F2A37',
+    background: '#F6F5F2',
+    backgroundElement: '#ECEAE4',
+    backgroundSelected: '#DEDBD3',
+    textSecondary: '#6B7280',
+    surface: '#FFFFFF', // cards
+    accent: '#3B5B92',
+    onAccent: '#FFFFFF',
+    accentSoft: '#E3E9F4',
+    today: '#C8664A',
+    danger: '#B4442E',
+    success: '#2F855A',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#E8E6E1',
+    background: '#14161A',
+    backgroundElement: '#1F2328',
+    backgroundSelected: '#2B3038',
+    textSecondary: '#A0A6AE',
+    surface: '#1B1E23',
+    accent: '#8EA7D6',
+    onAccent: '#14161A',
+    accentSoft: '#243047',
+    today: '#EE8C70',
+    danger: '#F0876F',
+    success: '#6FC39A',
   },
 } as const;
 

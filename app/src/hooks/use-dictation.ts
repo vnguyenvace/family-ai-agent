@@ -34,17 +34,24 @@ export function useDictation({
   const base = useRef(''); // text in the box when dictation started
   const latest = useRef(''); // full text so far, for auto-send
   const silence = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Speech events reach every screen using this hook (tabs stay mounted): only the one that started listens.
+  const mine = useRef(false);
   const clearSilence = () => {
     if (silence.current) clearTimeout(silence.current);
     silence.current = null;
   };
 
-  useSpeechRecognitionEvent('start', () => setListening(true));
+  useSpeechRecognitionEvent('start', () => {
+    if (mine.current) setListening(true);
+  });
   useSpeechRecognitionEvent('end', () => {
+    if (!mine.current) return;
+    mine.current = false;
     setListening(false);
     clearSilence();
   });
   useSpeechRecognitionEvent('result', (event) => {
+    if (!mine.current) return;
     const spoken = event.results[0]?.transcript?.trim() ?? '';
     if (!spoken) return;
     latest.current = base.current ? `${base.current} ${spoken}` : spoken;
@@ -61,6 +68,8 @@ export function useDictation({
     }
   });
   useSpeechRecognitionEvent('error', (event) => {
+    if (!mine.current) return;
+    mine.current = false;
     setListening(false);
     clearSilence();
     if (event.error === 'aborted' || event.error === 'no-speech') return; // stopped, or just silence
@@ -75,6 +84,7 @@ export function useDictation({
       setError(MESSAGES['not-allowed']);
       return;
     }
+    mine.current = true;
     base.current = currentText.trim();
     latest.current = base.current;
     // The phone's locale may be a pair the recognizer doesn't offer (e.g. en-VN): pick a supported one.

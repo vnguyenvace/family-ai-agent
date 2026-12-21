@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as Speech from 'expo-speech';
@@ -24,6 +25,7 @@ import { syncCalendars } from '@/lib/calendar-sync';
 import { type ChatMessage, decideAction, loadChat, streamChat } from '@/lib/chat';
 import { type PickedPhoto, pickPhoto } from '@/lib/photo';
 import { useSession } from '@/lib/session';
+import { suggestionsFor } from '@/lib/suggestions';
 import { getReadAloud, getVoiceLanguage } from '@/lib/voice-settings';
 import { supabase } from '@/lib/supabase';
 
@@ -151,10 +153,18 @@ export default function ChatScreen() {
     }
   }
 
-  const suggestions =
-    member?.role === 'child'
-      ? ['What have I got tomorrow?', 'Help me with my homework']
-      : ["What's on today?", 'Any clashes this week?'];
+  const suggestions = suggestionsFor(member?.role);
+
+  // A question from Today's ask bar: send it once the chat has loaded.
+  const { ask, t, voice } = useLocalSearchParams<{ ask?: string; t?: string; voice?: string }>();
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ask || !t || loading || asked.current === t) return;
+    asked.current = t;
+    usedVoice.current = voice === '1'; // spoken questions get spoken answers (if on in Settings)
+    setTimeout(() => send(ask), 0); // after this render; not cancelled, so the question can't get lost
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- send is a plain function; run once per question
+  }, [ask, t, loading]);
 
   return (
     <ThemedView style={styles.flex}>
@@ -173,7 +183,7 @@ export default function ChatScreen() {
               keyboardShouldPersistTaps="handled" // Confirm/Cancel work on the first tap while the keyboard is up
               ListHeaderComponent={
                 sending ? (
-                  <View style={[styles.bubble, styles.assistant, styles.live, { backgroundColor: theme.backgroundElement }]}>
+                  <View style={[styles.bubble, styles.assistant, styles.live, { backgroundColor: theme.surface }]}>
                     {live.text ? (
                       <ThemedText>{live.text}</ThemedText>
                     ) : (
@@ -199,10 +209,10 @@ export default function ChatScreen() {
                   <View
                     style={[
                       styles.bubble,
-                      { backgroundColor: item.role === 'user' ? theme.text : theme.backgroundElement },
+                      { backgroundColor: item.role === 'user' ? theme.accent : theme.surface },
                       item.pending && { opacity: 0.6 },
                     ]}>
-                    <ThemedText style={item.role === 'user' ? { color: theme.background } : undefined} selectable>
+                    <ThemedText style={item.role === 'user' ? { color: theme.onAccent } : undefined} selectable>
                       {item.text}
                     </ThemedText>
                   </View>
@@ -216,9 +226,9 @@ export default function ChatScreen() {
                       onPress={() => confirmAll(item)}
                       style={({ pressed }) => [
                         styles.confirmAll,
-                        { backgroundColor: theme.text, opacity: pressed || confirmingAll ? 0.6 : 1 },
+                        { backgroundColor: theme.accent, opacity: pressed || confirmingAll ? 0.6 : 1 },
                       ]}>
-                      <ThemedText type="smallBold" style={{ color: theme.background }}>
+                      <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
                         {confirmingAll === item.id
                           ? 'Confirming…'
                           : `Confirm all ${item.actions.filter((a) => a.status === 'pending').length}`}
@@ -230,7 +240,7 @@ export default function ChatScreen() {
             />
           )}
 
-          {(error ?? dictation.error) && <ThemedText style={styles.error}>{error ?? dictation.error}</ThemedText>}
+          {(error ?? dictation.error) && <ThemedText style={[styles.error, { color: theme.danger }]}>{error ?? dictation.error}</ThemedText>}
 
           {photo && (
             <View style={styles.attachment}>
@@ -271,7 +281,7 @@ export default function ChatScreen() {
               <SymbolView
                 name={dictation.listening ? 'stop.circle.fill' : 'mic.circle.fill'}
                 size={34}
-                tintColor={dictation.listening ? '#D93025' : theme.textSecondary}
+                tintColor={dictation.listening ? theme.today : theme.textSecondary}
               />
             </Pressable>
             <Pressable
@@ -280,7 +290,7 @@ export default function ChatScreen() {
               onPress={() => send()}
               disabled={(!draft.trim() && !photo) || sending}
               style={({ pressed }) => [styles.send, { opacity: (!draft.trim() && !photo) || sending || pressed ? 0.4 : 1 }]}>
-              <SymbolView name="arrow.up.circle.fill" size={34} tintColor={theme.text} />
+              <SymbolView name="arrow.up.circle.fill" size={34} tintColor={theme.accent} />
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -301,7 +311,7 @@ const styles = StyleSheet.create({
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   input: { flex: 1, borderRadius: 20, paddingHorizontal: Spacing.three, paddingTop: 10, paddingBottom: 10, fontSize: 16, maxHeight: 140 },
   send: { paddingBottom: 2 },
-  error: { color: '#D93025', paddingHorizontal: Spacing.three },
+  error: { paddingHorizontal: Spacing.three },
   confirmAll: { alignItems: 'center', paddingVertical: Spacing.two, borderRadius: 12 },
   live: { maxWidth: '85%' },
   attachment: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two },

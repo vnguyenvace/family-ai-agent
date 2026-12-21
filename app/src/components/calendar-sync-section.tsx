@@ -167,7 +167,7 @@ export function CalendarSyncSection({ me, members }: { me: Member; members: Memb
     return (
       <View style={styles.row}>
         <ThemedText type="small">{label}</ThemedText>
-        <ThemedText type="small" style={{ color: value ? theme.textSecondary : '#D93025' }} numberOfLines={1}>
+        <ThemedText type="small" style={{ color: value ? theme.textSecondary : theme.danger }} numberOfLines={1}>
           {value ?? 'Not chosen'}
         </ThemedText>
       </View>

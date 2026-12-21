@@ -15,8 +15,6 @@ import { useSession } from '@/lib/session';
 
 type View3 = 'list' | 'month' | 'year';
 
-const RED = '#D93025';
-const BLUE = '#1A73E8';
 const WEEK_STARTS_ON = 1; // Monday
 const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -96,13 +94,13 @@ export default function CalendarScreen() {
         <View style={[styles.flex, Readable]}>
         <View style={styles.topBar}>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.back()}>
-            <ThemedText style={styles.link}>‹ Today</ThemedText>
+            <ThemedText style={[styles.link, { color: theme.accent }]}>‹ Today</ThemedText>
           </Pressable>
           <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={1.3}>
             Full calendar
           </ThemedText>
           <Pressable accessibilityRole="button" hitSlop={8} onPress={goToday}>
-            <ThemedText style={styles.link}>Go to today</ThemedText>
+            <ThemedText style={[styles.link, { color: theme.accent }]}>Go to today</ThemedText>
           </Pressable>
         </View>
 
@@ -121,7 +119,7 @@ export default function CalendarScreen() {
 
         <View style={styles.nav}>
           <Pressable accessibilityRole="button" accessibilityLabel="Previous" hitSlop={12} onPress={() => shift(-1)}>
-            <ThemedText style={styles.arrow}>‹</ThemedText>
+            <ThemedText style={[styles.arrow, { color: theme.accent }]}>‹</ThemedText>
           </Pressable>
           <View style={styles.navTitle}>
             <ThemedText type="subtitle" numberOfLines={1} adjustsFontSizeToFit style={styles.navText}>
@@ -130,7 +128,7 @@ export default function CalendarScreen() {
             {loading && <ActivityIndicator size="small" />}
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Next" hitSlop={12} onPress={() => shift(1)}>
-            <ThemedText style={styles.arrow}>›</ThemedText>
+            <ThemedText style={[styles.arrow, { color: theme.accent }]}>›</ThemedText>
           </Pressable>
         </View>
 
@@ -160,15 +158,15 @@ export default function CalendarScreen() {
                       <View
                         style={[
                           styles.dayCircle,
-                          isSelected && { backgroundColor: isToday ? RED : theme.text },
+                          isSelected && { backgroundColor: isToday ? theme.today : theme.accent },
                         ]}>
                         <ThemedText
                           type="small"
                           maxFontSizeMultiplier={1.4}
                           style={[
                             !inMonth && { opacity: 0.35 },
-                            isToday && !isSelected && { color: RED, fontWeight: '700' },
-                            isSelected && { color: isToday ? '#FFFFFF' : theme.background, fontWeight: '700' },
+                            isToday && !isSelected && { color: theme.today, fontWeight: '700' },
+                            isSelected && { color: theme.onAccent, fontWeight: '700' },
                           ]}>
                           {Number(d.slice(8))}
                         </ThemedText>
@@ -185,7 +183,7 @@ export default function CalendarScreen() {
             ))}
 
             <View style={[styles.dayHeader, { borderBottomColor: theme.backgroundSelected }]}>
-              <ThemedText type="smallBold" style={selected === today ? { color: RED } : undefined}>
+              <ThemedText type="smallBold" style={selected === today ? { color: theme.today } : undefined}>
                 {selected === today ? `Today · ${dayTitleFmt.format(noon(selected))}` : dayTitleFmt.format(noon(selected))}
               </ThemedText>
             </View>
@@ -210,7 +208,7 @@ export default function CalendarScreen() {
             stickySectionHeadersEnabled
             renderSectionHeader={({ section }) => (
               <ThemedView style={[styles.dayHeader, { borderBottomColor: theme.backgroundSelected }]}>
-                <ThemedText type="smallBold" style={section.date === today ? { color: RED } : undefined}>
+                <ThemedText type="smallBold" style={section.date === today ? { color: theme.today } : undefined}>
                   {section.date === today ? 'Today' : dayTitleFmt.format(noon(section.date))}
                 </ThemedText>
               </ThemedView>
@@ -237,7 +235,7 @@ export default function CalendarScreen() {
                   accessibilityLabel={monthFmt.format(noon(monthStart(cursor.year, month)))}
                   onPress={() => openMonth(month)}
                   style={[styles.miniMonth, wide && styles.miniMonthWide]}>
-                  <ThemedText type="smallBold" style={isThisMonth ? { color: RED } : undefined}>
+                  <ThemedText type="smallBold" style={isThisMonth ? { color: theme.today } : undefined}>
                     {shortMonthFmt.format(noon(monthStart(cursor.year, month)))}
                   </ThemedText>
                   {monthGrid(cursor.year, month, WEEK_STARTS_ON).map((week) => (
@@ -246,7 +244,7 @@ export default function CalendarScreen() {
                         const inMonth = partsOf(d).month === month;
                         const busy = inMonth && byDate.has(d);
                         return (
-                          <View key={d} style={[styles.miniDay, inMonth && d === today && { backgroundColor: RED }]}>
+                          <View key={d} style={[styles.miniDay, inMonth && d === today && { backgroundColor: theme.today }]}>
                             {inMonth && (
                               <ThemedText
                                 maxFontSizeMultiplier={1.2}
@@ -254,7 +252,7 @@ export default function CalendarScreen() {
                                   styles.miniText,
                                   wide && styles.miniTextWide,
                                   busy && styles.miniBusy,
-                                  d === today && { color: '#FFFFFF' },
+                                  d === today && { color: theme.onAccent },
                                 ]}>
                                 {Number(d.slice(8))}
                               </ThemedText>
@@ -299,7 +297,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
   },
-  link: { color: BLUE, fontWeight: '600' },
+  link: { fontWeight: '600' },
   segments: {
     flexDirection: 'row',
     marginHorizontal: Spacing.four,
@@ -316,7 +314,7 @@ const styles = StyleSheet.create({
   },
   navTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexShrink: 1 },
   navText: { flexShrink: 1 },
-  arrow: { fontSize: 30, lineHeight: 34, color: BLUE, paddingHorizontal: Spacing.two },
+  arrow: { fontSize: 30, lineHeight: 34, paddingHorizontal: Spacing.two },
   week: { flexDirection: 'row' },
   weekLine: { borderTopWidth: StyleSheet.hairlineWidth },
   weekday: { flex: 1, textAlign: 'center', paddingBottom: Spacing.one },

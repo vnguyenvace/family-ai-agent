@@ -2,7 +2,7 @@
   "expo": {
     "name": "nBOT",
     "slug": "family-ai-agent",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "familyagent",
@@ -52,12 +52,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
-          "image": "./assets/images/splash-logo-dark.png",
-          "imageWidth": 180,
+          "backgroundColor": "#F6F5F2",
+          "image": "./assets/images/splash-dark.png",
+          "imageWidth": 260,
           "dark": {
-            "backgroundColor": "#000000",
-            "image": "./assets/images/splash-logo-light.png"
+            "backgroundColor": "#14161A",
+            "image": "./assets/images/splash-light.png"
           }
         }
       ],

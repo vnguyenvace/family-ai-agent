@@ -12,3 +12,10 @@ export const plainCode = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]
  * and the dash added by itself after the 4th ("abcd ef" -> "ABCD-EF").
  */
 export const codeInput = (text: string) => formatKidCode(plainCode(text));
+
+/**
+ * The link inside a child's QR code. The iPhone Camera app opens it in nBOT, on the
+ * kids' sign-in screen with the code filled in; the child still types the family PIN
+ * and a parent still approves. The scheme is "scheme" in app.json.
+ */
+export const kidSignInLink = (code: string) => `familyagent://kid-sign-in?code=${plainCode(code)}`;

@@ -3,12 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { colorOf, FAMILY_COLOR } from '@/lib/member-colors';
+import { eventEmoji } from '@/lib/next-up';
 import type { Row } from '@/lib/occurrences';
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** One event like the iOS Calendar list: time, a colour bar per person, title and details. */
-export function EventRow({ item, pendingLabel }: { item: Row; pendingLabel: string }) {
+/** `emoji` puts a picture before the title (children's view): ⚽ Football, 🏊 Swimming. */
+export function EventRow({ item, pendingLabel, emoji }: { item: Row; pendingLabel: string; emoji?: boolean }) {
   const start = new Date(item.starts_at);
   const end = item.ends_at ? new Date(item.ends_at) : null;
   const who = item.people.length ? item.people.map((p) => p.nickname).join(', ') : 'Family';
@@ -41,7 +43,7 @@ export function EventRow({ item, pendingLabel }: { item: Row; pendingLabel: stri
       </View>
       <View style={styles.flex}>
         <ThemedText type="smallBold" style={item.status === 'pending' ? styles.pending : undefined}>
-          {item.title}
+          {emoji ? `${eventEmoji(item)}  ${item.title}` : item.title}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {details.join(' · ')}

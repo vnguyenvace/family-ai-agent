@@ -24,7 +24,7 @@ export type NOccurrence = {
 };
 export type NHomework = { member_id: string; subject: string; description: string | null; due_date: string; status: string };
 
-export type Kind = "reminder" | "homework" | "overdue" | "briefing" | "weekly" | "approval";
+export type Kind = "reminder" | "homework" | "overdue" | "briefing" | "weekly" | "approval" | "reviewed";
 export type Notice = { member_id: string; kind: Kind; ref: string; title: string; body: string; url: string };
 /** A summary Claude writes (briefing, Sunday review), then sent to these parents. */
 export type SummaryJob = { kind: "briefing" | "weekly"; ref: string; parent_ids: string[] };

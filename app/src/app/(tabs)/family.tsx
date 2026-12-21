@@ -6,10 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
 import { Button, ErrorText, Field } from '@/components/form';
 import { VoiceSection } from '@/components/voice-section';
+import { QrCode } from '@/components/qr-code';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Readable, Spacing } from '@/constants/theme';
-import { formatKidCode, isPin } from '@/lib/kid-code';
+import { formatKidCode, isPin, kidSignInLink } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
 import { supabase, type Member } from '@/lib/supabase';
@@ -23,6 +24,7 @@ export default function FamilyScreen() {
   const [nickname, setNickname] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [qrFor, setQrFor] = useState<string | null>(null); // the child whose QR code is showing
   const [picking, setPicking] = useState<string | null>(null); // member whose colour is being chosen
   const [pinSet, setPinSet] = useState(false);
   const [editingPin, setEditingPin] = useState(false);
@@ -224,12 +226,31 @@ export default function FamilyScreen() {
                         {formatKidCode(m.kid_code)}
                       </ThemedText>
                     </ThemedText>
-                    <Pressable accessibilityRole="button" onPress={() => confirmNewCode(m)} hitSlop={6}>
-                      <ThemedText type="small" style={styles.link}>
-                        New code
-                      </ThemedText>
-                    </Pressable>
+                    <View style={styles.links}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setQrFor((id) => (id === m.id ? null : m.id))}
+                        hitSlop={6}>
+                        <ThemedText type="small" style={styles.link}>
+                          {qrFor === m.id ? 'Hide QR' : 'QR code'}
+                        </ThemedText>
+                      </Pressable>
+                      <Pressable accessibilityRole="button" onPress={() => confirmNewCode(m)} hitSlop={6}>
+                        <ThemedText type="small" style={styles.link}>
+                          New code
+                        </ThemedText>
+                      </Pressable>
+                    </View>
                   </View>
+                  {qrFor === m.id && (
+                    <View style={styles.qr}>
+                      <QrCode value={kidSignInLink(m.kid_code)} />
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                        On {m.nickname}&apos;s phone, open the Camera and point it here, then tap the nBOT link. nBOT
+                        must be installed first. {m.nickname} only types the family PIN, then you approve.
+                      </ThemedText>
+                    </View>
+                  )}
                   {!m.auth_user_id && (
                     <ThemedText type="small" themeColor="textSecondary">
                       Not signed in yet. On their phone: &quot;I&apos;m a kid&quot;, this code and the family PIN –
@@ -327,6 +348,9 @@ const styles = StyleSheet.create({
   swatchSelected: { borderWidth: 3, borderColor: '#FFFFFF', outlineWidth: 2, outlineColor: '#000000' },
   section: { gap: Spacing.two, marginTop: Spacing.four },
   link: { color: '#1A73E8' },
+  links: { flexDirection: 'row', gap: Spacing.three },
+  qr: { gap: Spacing.two, marginTop: Spacing.two, alignItems: 'center' },
+  center: { textAlign: 'center' },
   request: { borderWidth: 2, borderColor: '#1A73E8' },
   pinRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', marginTop: Spacing.one },
   danger: { alignItems: 'center', paddingVertical: Spacing.three },

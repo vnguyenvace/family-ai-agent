@@ -1,9 +1,11 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { EventRow } from '@/components/event-row';
+import { NextUpCard } from '@/components/next-up-card';
 import { Button } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -63,13 +65,14 @@ export default function TodayScreen() {
 
   async function review(e: PendingEvent, approve: boolean) {
     setWaiting((w) => w.filter((x) => x.id !== e.id));
-    const { data, error } = await supabase
-      .from('events')
-      .update({ status: approve ? 'approved' : 'rejected' })
-      .eq('id', e.id)
-      .eq('status', 'pending')
-      .select('id');
-    if (error || !data?.length) Alert.alert("Couldn't update it", error?.message ?? 'It was already answered.');
+    // On the server, so the child gets a push with the answer.
+    const { error } = await supabase.functions.invoke('review-event', {
+      body: { event_id: e.id, decision: approve ? 'approve' : 'decline' },
+    });
+    if (error) {
+      const body = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+      Alert.alert("Couldn't update it", body?.error ?? 'Check your connection and try again.');
+    }
     if (approve) syncCalendars().catch((err: Error) => console.warn('Calendar sync failed:', err.message));
     load();
   }
@@ -109,6 +112,7 @@ export default function TodayScreen() {
                   </Pressable>
                 </Link>
               </View>
+              {!isParent && <NextUpCard events={events} />}
               {waiting.length > 0 && (
                 <View style={styles.waiting}>
                   <ThemedText type="smallBold">Waiting for your OK</ThemedText>
@@ -154,6 +158,7 @@ export default function TodayScreen() {
             <EventRow
               item={item}
               pendingLabel={isParent ? 'needs your OK (top of this page)' : 'waiting for a parent'}
+              emoji={!isParent}
             />
           )}
         />

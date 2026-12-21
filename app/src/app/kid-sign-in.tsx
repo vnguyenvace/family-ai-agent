@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,7 +15,15 @@ const POLL_MS = 3000;
 
 export default function KidSignInScreen() {
   const theme = useTheme();
-  const [kidCode, setKidCode] = useState(() => codeInput(rememberedKidCode()));
+  // Opened from a parent's QR code: familyagent://kid-sign-in?code=…
+  const { code: linkedCode } = useLocalSearchParams<{ code?: string }>();
+  const [kidCode, setKidCode] = useState(() => codeInput(linkedCode ?? rememberedKidCode()));
+  const [seenLink, setSeenLink] = useState(linkedCode);
+  if (linkedCode !== seenLink) {
+    // A new QR code was scanned while this screen was open.
+    setSeenLink(linkedCode);
+    if (linkedCode) setKidCode(codeInput(linkedCode));
+  }
   const [pin, setPin] = useState('');
   const [request, setRequest] = useState<KidRequest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,6 +125,7 @@ export default function KidSignInScreen() {
                   secureTextEntry
                   maxLength={6}
                   textContentType="oneTimeCode"
+                  autoFocus={!!linkedCode}
                   value={pin}
                   onChangeText={(v) => setPin(v.replace(/[^0-9]/g, ''))}
                   onSubmitEditing={ask}

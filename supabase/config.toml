@@ -477,3 +477,9 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/kid-login/deno.json"
 entrypoint = "./functions/kid-login/index.ts"
+
+[functions.review-event]
+enabled = true
+verify_jwt = false
+import_map = "./functions/review-event/deno.json"
+entrypoint = "./functions/review-event/index.ts"

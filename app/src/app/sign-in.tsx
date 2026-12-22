@@ -9,11 +9,15 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { FormColumn, Spacing } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { PENDING_INVITE_KEY } from "@/lib/invite";
 import { supabase } from "@/lib/supabase";
 
 export default function SignInScreen() {
   const scheme = useColorScheme(); // navy logo on light backgrounds, white logo on dark
-  const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  // Someone who opened an invite link most likely needs a new account.
+  const [mode, setMode] = useState<"sign-in" | "sign-up">(() =>
+    localStorage.getItem(PENDING_INVITE_KEY) ? "sign-up" : "sign-in",
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,7 +65,9 @@ export default function SignInScreen() {
             <ThemedText themeColor="textSecondary" style={styles.center}>
               {mode === "sign-in"
                 ? "Sign in to your family."
-                : "Create your account."}
+                : localStorage.getItem(PENDING_INVITE_KEY)
+                  ? "You've been invited! Create your account, and your invite code will be filled in."
+                  : "Create your account."}
             </ThemedText>
           </View>
 

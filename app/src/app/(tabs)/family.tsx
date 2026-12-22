@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Readable, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { inviteLink, inviteMessage } from '@/lib/invite';
 import { formatKidCode, isPin, kidSignInLink } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
@@ -233,11 +234,45 @@ export default function FamilyScreen() {
                 </View>
               )}
               {m.invite_code && m.role !== 'child' && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Invite code: <ThemedText type="code" selectable>
-                    {formatKidCode(m.invite_code)}
-                  </ThemedText>
-                </ThemedText>
+                <>
+                  <View style={styles.row}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Invite code{' '}
+                      <ThemedText type="code" selectable>
+                        {formatKidCode(m.invite_code)}
+                      </ThemedText>
+                    </ThemedText>
+                    {isParent && (
+                      <View style={styles.links}>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => setQrFor((id) => (id === m.id ? null : m.id))}
+                          hitSlop={6}>
+                          <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
+                            {qrFor === m.id ? 'Hide QR' : 'QR code'}
+                          </ThemedText>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => Share.share({ message: inviteMessage(m.nickname, m.invite_code!, m.role) })}
+                          hitSlop={6}>
+                          <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
+                            Share invite
+                          </ThemedText>
+                        </Pressable>
+                      </View>
+                    )}
+                  </View>
+                  {qrFor === m.id && (
+                    <View style={styles.qr}>
+                      <QrCode value={inviteLink(m.invite_code)} />
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                        {m.nickname} points their iPhone camera here. It opens a page to get nBOT and join with this
+                        code.
+                      </ThemedText>
+                    </View>
+                  )}
+                </>
               )}
               {isParent && m.role === 'helper' && (
                 <View style={styles.row}>

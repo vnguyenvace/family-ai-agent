@@ -18,6 +18,8 @@ function RootNavigator() {
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      {/* Invite links work signed in or out; the screen redirects to the right place. */}
+      <Stack.Screen name="join" />
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="kid-sign-in" />

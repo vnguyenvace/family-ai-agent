@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join your family on nBOT</title>
+<style>
+  :root { color-scheme: light dark; --bg: #F6F5F2; --card: #FFFFFF; --text: #1F2A37; --muted: #6B7280; --accent: #3B5B92; --on-accent: #FFFFFF; --soft: #E3E9F4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161A; --card: #1B1E23; --text: #E8E6E1; --muted: #A0A6AE; --accent: #8EA7D6; --on-accent: #14161A; --soft: #243047; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: 40px 20px 48px; text-align: center; }
+  img.icon { width: 84px; height: 84px; border-radius: 19px; }
+  h1 { font-size: 26px; margin: 16px 0 6px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border-radius: 22px; padding: 22px; margin: 24px 0; }
+  .code { font: 600 34px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 3px; margin: 6px 0 4px; }
+  button.copy { background: var(--soft); color: var(--accent); border: 0; border-radius: 999px; padding: 8px 16px; font: 600 15px -apple-system, sans-serif; cursor: pointer; }
+  a.button { display: block; text-decoration: none; border-radius: 16px; padding: 15px; font-weight: 600; margin: 10px 0; }
+  a.primary { background: var(--accent); color: var(--on-accent); }
+  a.secondary { background: var(--soft); color: var(--accent); }
+  ol { text-align: left; padding-left: 22px; margin: 8px 0 0; }
+  li { margin: 6px 0; }
+  .small { font-size: 14px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <picture><source srcset="app-icon-dark.png" media="(prefers-color-scheme: dark)"><img class="icon" src="app-icon.png" alt="nBOT"></picture>
+
+  <section id="invite" class="hidden">
+    <h1>You're invited to nBOT</h1>
+    <p class="muted">The family app for schedules, to-dos and homework.</p>
+
+    <div class="card">
+      <div class="muted small">Your invite code</div>
+      <div class="code" id="code"></div>
+      <button class="copy" id="copy" type="button">Copy code</button>
+    </div>
+
+    <a class="button primary" id="open" href="#">Open nBOT</a>
+    <a class="button secondary" href="https://apps.apple.com/app/id6840402481">Get nBOT on the App Store</a>
+
+    <div class="card">
+      <strong>New to nBOT?</strong>
+      <ol>
+        <li>Get nBOT from the App Store.</li>
+        <li>Come back to this page and tap <strong>Open nBOT</strong>.</li>
+        <li>Create an account with your email. Your code is filled in on the next screen; tap <strong>Join</strong>.</li>
+      </ol>
+      <p class="muted small" style="margin-top:12px">Opened the app without the link? Enter the code above on the “Join your family” screen.</p>
+    </div>
+    <p class="muted small">Each code works once. If it doesn't, ask the person who invited you for a new one.</p>
+  </section>
+
+  <section id="broken" class="hidden">
+    <h1>This invite link isn't complete</h1>
+    <p class="muted">Ask the person who invited you to send it again, or to read you the 8-character invite code from the Family tab in nBOT.</p>
+    <a class="button secondary" href="https://apps.apple.com/app/id6840402481">Get nBOT on the App Store</a>
+  </section>
+
+  <p class="small"><a href="privacy.html" style="color:var(--muted)">Privacy</a> · <a href="support.html" style="color:var(--muted)">Support</a></p>
+</main>
+<script>
+  // The code is read from this page's address and never sent anywhere.
+  const raw = new URLSearchParams(location.search).get('code') || '';
+  const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length === 8) {
+    document.getElementById('invite').classList.remove('hidden');
+    document.getElementById('code').textContent = code.slice(0, 4) + '-' + code.slice(4);
+    document.getElementById('open').href = 'familyagent://join?code=' + code;
+    const copy = document.getElementById('copy');
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code.slice(0, 4) + '-' + code.slice(4)); copy.textContent = 'Copied'; }
+      catch { copy.textContent = code.slice(0, 4) + '-' + code.slice(4); }
+    });
+  } else {
+    document.getElementById('broken').classList.remove('hidden');
+  }
+</script>
+</body>
+</html>

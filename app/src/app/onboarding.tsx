@@ -6,6 +6,7 @@ import { Button, ErrorText, Field } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FormColumn, Spacing } from '@/constants/theme';
+import { PENDING_INVITE_KEY } from '@/lib/invite';
 import { codeInput, plainCode } from '@/lib/kid-code';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -14,7 +15,8 @@ import { supabase } from '@/lib/supabase';
 export default function OnboardingScreen() {
   const { refreshMember, signOut } = useSession();
   const [mode, setMode] = useState<'join' | 'create'>('join');
-  const [code, setCode] = useState('');
+  // Filled in from an invite link opened on this phone, if there was one.
+  const [code, setCode] = useState(() => codeInput(localStorage.getItem(PENDING_INVITE_KEY) ?? ''));
   const [familyName, setFamilyName] = useState('');
   const [nickname, setNickname] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,7 +34,10 @@ export default function OnboardingScreen() {
             p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           });
     if (error) setError(error.message);
-    else await refreshMember();
+    else {
+      localStorage.removeItem(PENDING_INVITE_KEY);
+      await refreshMember();
+    }
     setBusy(false);
   }
 

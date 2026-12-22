@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -10,7 +10,7 @@ const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'nume
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** The next few events after this week, so nothing further ahead is a surprise. */
-export function LaterList({ events }: { events: Row[] }) {
+export function LaterList({ events, onPress }: { events: Row[]; onPress?: (e: Row) => void }) {
   const theme = useTheme();
   if (!events.length) return null;
   return (
@@ -24,9 +24,16 @@ export function LaterList({ events }: { events: Row[] }) {
           const who = e.people.length ? e.people.map((p) => p.nickname).join(', ') : 'Family';
           const color = e.people.length ? colorOf(e.people[0]) : FAMILY_COLOR;
           return (
-            <View
+            <Pressable
               key={`${e.event_id}:${e.occurrence_date}`}
-              style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.backgroundSelected }]}>
+              accessibilityRole="button"
+              disabled={!onPress}
+              onPress={() => onPress?.(e)}
+              style={({ pressed }) => [
+                styles.row,
+                i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.backgroundSelected },
+                pressed && { opacity: 0.6 },
+              ]}>
               <View style={styles.date}>
                 <ThemedText type="smallBold">{dayFmt.format(start)}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -42,7 +49,7 @@ export function LaterList({ events }: { events: Row[] }) {
                   {[who, e.location_label].filter(Boolean).join(' · ')}
                 </ThemedText>
               </View>
-            </View>
+            </Pressable>
           );
         })}
       </View>

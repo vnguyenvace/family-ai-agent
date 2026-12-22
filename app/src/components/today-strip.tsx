@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -30,10 +31,12 @@ export function TodayStrip({
   events,
   later,
   pendingLabel,
+  onPressEvent,
 }: {
   events: Row[];
   later: Row | null;
   pendingLabel: string;
+  onPressEvent?: (e: Row) => void;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -112,9 +115,11 @@ export function TodayStrip({
           ? "All day"
           : `${timeFmt.format(start)}${e.ends_at ? ` – ${timeFmt.format(end)}` : ""}`;
         return (
-          <View
+          <Pressable
             key={`${e.event_id}:${e.occurrence_date}`}
-            style={[styles.shadow, isPast && styles.past]}
+            disabled={!onPressEvent}
+            onPress={() => onPressEvent?.(e)}
+            style={({ pressed }) => [styles.shadow, isPast && styles.past, pressed && { opacity: 0.8 }]}
           >
             <View
               accessible
@@ -187,7 +192,7 @@ export function TodayStrip({
                 )}
               </View>
             </View>
-          </View>
+          </Pressable>
         );
       })}
     </ScrollView>

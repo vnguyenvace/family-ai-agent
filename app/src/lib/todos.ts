@@ -10,6 +10,8 @@ export type TaskRow = {
   updated_at: string;
   /** false: a helper asked to add it and a parent hasn't approved it yet. */
   approved?: boolean;
+  /** Who added it; children and helpers may change only the ones they added. */
+  created_by?: string | null;
 };
 export type HomeworkRow = {
   id: string;

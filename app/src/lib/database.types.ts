@@ -365,17 +365,23 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "approved": boolean,"category": string | null,"created_at": string,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
+                    "approved": boolean,"category": string | null,"created_at": string,"created_by": string | null,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
+                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
+                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "tasks_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "tasks_household_id_fkey"
       columns: ["household_id"]
 isOneToOne: false

@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -10,7 +10,18 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2
 
 /** One event like the iOS Calendar list: time, a colour bar per person, title and details. */
 /** `emoji` puts a picture before the title (children's view): ⚽ Football, 🏊 Swimming. */
-export function EventRow({ item, pendingLabel, emoji }: { item: Row; pendingLabel: string; emoji?: boolean }) {
+export function EventRow({
+  item,
+  pendingLabel,
+  emoji,
+  onPress,
+}: {
+  item: Row;
+  pendingLabel: string;
+  emoji?: boolean;
+  /** Tap for details, edit and delete. */
+  onPress?: (item: Row) => void;
+}) {
   const start = new Date(item.starts_at);
   const end = item.ends_at ? new Date(item.ends_at) : null;
   const who = item.people.length ? item.people.map((p) => p.nickname).join(', ') : 'Family';
@@ -21,7 +32,11 @@ export function EventRow({ item, pendingLabel, emoji }: { item: Row; pendingLabe
     item.status === 'pending' ? pendingLabel : null,
   ].filter(Boolean);
   return (
-    <View style={styles.row}>
+    <Pressable
+      accessibilityRole="button"
+      disabled={!onPress}
+      onPress={() => onPress?.(item)}
+      style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
       <View style={styles.time}>
         {item.all_day ? (
           <ThemedText type="small">all-day</ThemedText>
@@ -49,7 +64,7 @@ export function EventRow({ item, pendingLabel, emoji }: { item: Row; pendingLabe
           {details.join(' · ')}
         </ThemedText>
       </View>
-    </View>
+    </Pressable>
   );
 }
 

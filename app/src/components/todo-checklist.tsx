@@ -16,6 +16,8 @@ export function TodoChecklist({
   meId,
   isParent,
   onToggle,
+  onLongPress,
+  canChange = () => false,
   assignees = [],
   onAdd,
 }: {
@@ -23,6 +25,9 @@ export function TodoChecklist({
   meId: string | undefined;
   isParent: boolean;
   onToggle: (item: TodoItem) => void;
+  /** Long-press: change or delete (only offered for items this person may change). */
+  onLongPress?: (item: TodoItem) => void;
+  canChange?: (item: TodoItem) => boolean;
   /** Who a parent can give a new to-do to (themself first); empty for children and helpers. */
   assignees?: { id: string; nickname: string; color: string | null; role?: string }[];
   onAdd: (title: string, ownerId?: string) => Promise<boolean>;
@@ -76,6 +81,8 @@ export function TodoChecklist({
               disabled={item.pending}
               accessibilityLabel={`${item.title}${meta ? `, ${meta}` : ''}`}
               onPress={() => onToggle(item)}
+              onLongPress={canChange(item) ? () => onLongPress?.(item) : undefined}
+              accessibilityHint={canChange(item) ? 'Long-press to change or delete' : undefined}
               style={({ pressed }) => [
                 styles.row,
                 i > 0 && { borderTopColor: theme.backgroundSelected, borderTopWidth: StyleSheet.hairlineWidth },

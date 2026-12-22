@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, SectionList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useEventActions } from '@/components/event-actions';
 import { EventRow } from '@/components/event-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -51,16 +52,23 @@ export default function CalendarScreen() {
     return { from: grid[0][0], to: addDays(grid[grid.length - 1][6], 1) };
   }, [view, cursor, grid]);
 
-  const key = `${range.from}/${range.to}`;
+  // `version` goes up after an edit, to load the same range again.
+  const [version, setVersion] = useState(0);
+  const [people, setPeople] = useState<{ id: string; nickname: string; role?: string }[]>([]);
+  const key = `${range.from}/${range.to}/${version}`;
   useEffect(() => {
     let current = true;
-    loadOccurrences(localMidnight(range.from), localMidnight(range.to)).then(({ rows }) => {
-      if (current) setLoaded({ key: `${range.from}/${range.to}`, rows });
+    loadOccurrences(localMidnight(range.from), localMidnight(range.to)).then(({ rows, people }) => {
+      if (!current) return;
+      setLoaded({ key: `${range.from}/${range.to}/${version}`, rows });
+      setPeople(people);
     });
     return () => {
       current = false; // a newer range was asked for; ignore this answer
     };
-  }, [range.from, range.to]);
+  }, [range.from, range.to, version]);
+  // Tap an event: details, and Edit / Delete (parents) or Withdraw (your own waiting request).
+  const eventActions = useEventActions({ isParent, members: people, onChanged: () => setVersion((v) => v + 1) });
   const loading = loaded.key !== key;
 
   const byDate = useMemo(() => byLocalDate(loaded.rows, deviceTimeZone), [loaded.rows]);
@@ -188,7 +196,13 @@ export default function CalendarScreen() {
               </ThemedText>
             </View>
             {(byDate.get(selected) ?? []).map((item) => (
-              <EventRow key={`${item.event_id}:${item.occurrence_date}`} item={item} pendingLabel={pendingLabel} emoji={member?.role === 'child'} />
+              <EventRow
+                key={`${item.event_id}:${item.occurrence_date}`}
+                item={item}
+                pendingLabel={pendingLabel}
+                emoji={member?.role === 'child'}
+                onPress={eventActions.open}
+              />
             ))}
             {!loading && !(byDate.get(selected) ?? []).length && (
               <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
@@ -213,7 +227,9 @@ export default function CalendarScreen() {
                 </ThemedText>
               </ThemedView>
             )}
-            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={member?.role === 'child'} />}
+            renderItem={({ item }) => (
+              <EventRow item={item} pendingLabel={pendingLabel} emoji={member?.role === 'child'} onPress={eventActions.open} />
+            )}
             ListEmptyComponent={
               loading ? undefined : (
                 <ThemedText type="small" themeColor="textSecondary" style={styles.emptyList}>
@@ -272,6 +288,7 @@ export default function CalendarScreen() {
         )}
         </View>
       </SafeAreaView>
+      {eventActions.form}
     </ThemedView>
   );
 }

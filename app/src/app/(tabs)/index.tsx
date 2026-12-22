@@ -5,6 +5,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Secti
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskBar } from '@/components/ask-bar';
+import { useEventActions } from '@/components/event-actions';
 import { EventRequest } from '@/components/event-request';
 import { EventRow } from '@/components/event-row';
 import { HelperTiles } from '@/components/helper-tiles';
@@ -12,6 +13,7 @@ import { LaterList } from '@/components/later-list';
 import { MorningCard } from '@/components/morning-card';
 import { Button } from '@/components/form';
 import { TodoChecklist } from '@/components/todo-checklist';
+import { type EditableTodo, TodoEdit } from '@/components/todo-edit';
 import { TodayStrip } from '@/components/today-strip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -79,7 +81,7 @@ export default function TodayScreen() {
         : Promise.resolve({ data: [] }),
       supabase
         .from('tasks')
-        .select('id, title, due_at, status, owner_id, updated_at, approved')
+        .select('id, title, due_at, status, owner_id, updated_at, approved, created_by')
         .or(`status.eq.open,updated_at.gte.${from.toISOString()}`),
       supabase
         .from('homework')
@@ -147,6 +149,28 @@ export default function TodayScreen() {
   const waitingTasks = isParent ? tasks.filter((t) => t.approved === false && t.status === 'open') : [];
   const listTasks = isParent ? tasks.filter((t) => t.approved !== false) : tasks;
   const [requestOpen, setRequestOpen] = useState(false); // a helper's "Ask to add an event" form
+  const [editingTodo, setEditingTodo] = useState<EditableTodo | null>(null);
+  // Tap an event: details, and Edit / Delete (parents) or Withdraw (your own waiting request).
+  const eventActions = useEventActions({ isParent, members: people, onChanged: load });
+
+  /**
+   * Long-press to change: parents anything; children their own homework and to-dos they added;
+   * helpers to-dos they added. (A job a parent gave them can only be ticked off.)
+   */
+  const canChange = (item: TodoItem) =>
+    isParent ||
+    (item.kind === 'task'
+      ? tasks.find((t) => t.id === item.id)?.created_by === member?.id
+      : item.who?.id === member?.id);
+  function editTodo(item: TodoItem) {
+    if (item.kind === 'task') {
+      const t = tasks.find((x) => x.id === item.id);
+      if (t) setEditingTodo({ kind: 'task', id: t.id, title: t.title, due_at: t.due_at, owner_id: t.owner_id });
+    } else {
+      const h = homework.find((x) => x.id === item.id);
+      if (h) setEditingTodo({ kind: 'homework', id: h.id, subject: h.subject, description: h.description, due_date: h.due_date });
+    }
+  }
   const todos = useMemo(
     () => buildTodoList(listTasks, homework, people, loadedAt, deviceTimeZone),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- listTasks is derived from tasks
@@ -217,7 +241,7 @@ export default function TodayScreen() {
     const { data, error } = await supabase
       .from('tasks')
       .insert({ household_id: member.household_id, owner_id: ownerId ?? member.id, title, due_at: endOfToday(new Date()) })
-      .select('id, title, due_at, status, owner_id, updated_at, approved')
+      .select('id, title, due_at, status, owner_id, updated_at, approved, created_by')
       .single();
     if (error || !data) {
       Alert.alert("Couldn't add it", error?.message ?? 'Please try again.');
@@ -277,13 +301,15 @@ export default function TodayScreen() {
                     </ThemedText>
                   )}
                 </View>
-                <TodayStrip events={todayEvents} later={later} pendingLabel={pendingLabel} />
+                <TodayStrip events={todayEvents} later={later} pendingLabel={pendingLabel} onPressEvent={eventActions.open} />
 
                 <TodoChecklist
                   items={todos}
                   meId={member?.id}
                   isParent={isParent}
                   onToggle={toggle}
+                  onLongPress={editTodo}
+                  canChange={canChange}
                   assignees={isParent ? [...people.filter((p) => p.id === member?.id), ...people.filter((p) => p.id !== member?.id && p.role !== 'parent')] : []}
                   onAdd={addTodo}
                 />
@@ -378,7 +404,7 @@ export default function TodayScreen() {
                     Nothing planned this week
                   </ThemedText>
                 )}
-                <LaterList events={laterEvents} />
+                <LaterList events={laterEvents} onPress={eventActions.open} />
               </>
             }
             renderSectionFooter={({ section }) =>
@@ -388,10 +414,25 @@ export default function TodayScreen() {
                 </ThemedText>
               )
             }
-            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={isChild} />}
+            renderItem={({ item }) => (
+              <EventRow item={item} pendingLabel={pendingLabel} emoji={isChild} onPress={eventActions.open} />
+            )}
           />
           {!isHelper && <AskBar suggestions={suggestionsFor(member?.role)} names={names} />}
-          {isHelper && <EventRequest visible={requestOpen} onClose={() => setRequestOpen(false)} onSend={requestEvent} />}
+          {/* Mounted only while open, so each request starts empty. */}
+          {isHelper && requestOpen && <EventRequest visible onClose={() => setRequestOpen(false)} onSend={requestEvent} />}
+          {eventActions.form}
+          {editingTodo && (
+            <TodoEdit
+              item={editingTodo}
+              assignees={isParent ? [...people.filter((p) => p.id === member?.id), ...people.filter((p) => p.id !== member?.id && p.role !== 'parent')] : []}
+              onClose={() => setEditingTodo(null)}
+              onSaved={() => {
+                setEditingTodo(null);
+                load();
+              }}
+            />
+          )}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>

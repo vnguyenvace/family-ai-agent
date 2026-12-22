@@ -19,6 +19,7 @@ import {
   TUTOR_CHILD,
   TUTOR_PARENT,
   extractReply,
+  plainText,
   splitSuggestions,
   MAX_MESSAGE_CHARS,
   type StoredMessage,
@@ -159,7 +160,10 @@ export default {
       : { data: [] };
     const nick = (id: string) => memberList.find((m) => m.id === id)?.nickname;
 
-    const contextNote = buildContextNote({
+    // App 1.0 doesn't send the conversation fields and shows replies as plain text.
+    const plainTextApp = typeof body?.conversation_id !== "string" && body?.new_conversation !== true;
+
+    const builtNote = buildContextNote({
       nickname: me.nickname,
       role: me.role,
       parents,
@@ -177,6 +181,9 @@ export default {
       // deno-lint-ignore no-explicit-any
       tasks: (tasks.data ?? []).filter((t: any) => t.owner_id === me.id || t.owner_id === null),
     });
+    const contextNote = plainTextApp
+      ? `${builtNote}\nThis person's app version shows plain text only: don't use ** or the [[next: …]] line.`
+      : builtNote;
 
     const { error: saveError } = await admin.from("messages").insert({
       household_id: me.household_id,
@@ -273,7 +280,9 @@ export default {
       }
 
       // Follow-up chips are stored beside the text (history replays only the text).
-      const { text: replyText, suggestions } = splitSuggestions(reply);
+      const split = splitSuggestions(reply);
+      const replyText = plainTextApp ? plainText(split.text) : split.text;
+      const suggestions = split.suggestions;
       const content = [
         { type: "text", text: replyText },
         ...(suggestions.length ? [{ type: "suggestions", items: suggestions }] : []),

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AskBar } from '@/components/ask-bar';
 import { EventRow } from '@/components/event-row';
 import { HelperTiles } from '@/components/helper-tiles';
+import { LaterList } from '@/components/later-list';
 import { MorningCard } from '@/components/morning-card';
 import { Button } from '@/components/form';
 import { TodoChecklist } from '@/components/todo-checklist';
@@ -28,6 +29,8 @@ import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow,
 type PendingEvent = { id: string; title: string; starts_at: string; all_day: boolean; people: Person[] };
 
 const DAYS = 7;
+const LATER_DAYS = 60;
+const LATER_COUNT = 5;
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 /** Makes each "Plan my day" a new question in Chat. */
@@ -45,6 +48,7 @@ export default function TodayScreen() {
   const isChild = member?.role === 'child';
   const isHelper = member?.role === 'helper'; // sees only what's assigned to them; no assistant
   const [events, setEvents] = useState<Row[]>([]);
+  const [laterEvents, setLaterEvents] = useState<Row[]>([]); // the next few events after this week
   const [waiting, setWaiting] = useState<PendingEvent[]>([]); // events children added, for a parent to OK
   const [refreshing, setRefreshing] = useState(false);
   const [loadedAt, setLoadedAt] = useState(() => new Date());
@@ -61,8 +65,10 @@ export default function TodayScreen() {
     const to = new Date(from.getTime() + DAYS * 24 * 60 * 60 * 1000);
     // To-dos still open, or ticked off today; homework due by tomorrow, or ticked off today.
     const tomorrow = addDays(localDate(now, deviceTimeZone), 1);
-    const [{ rows, people }, { data: pending }, { data: taskRows }, { data: homeworkRows }] = await Promise.all([
+    const [{ rows, people }, afterWeek, { data: pending }, { data: taskRows }, { data: homeworkRows }] = await Promise.all([
       loadOccurrences(from, to),
+      // After this week, up to two months ahead.
+      loadOccurrences(to, new Date(to.getTime() + LATER_DAYS * 24 * 60 * 60 * 1000)),
       isParent
         ? supabase
             .from('events')
@@ -87,6 +93,12 @@ export default function TodayScreen() {
       })),
     );
     setEvents(rows);
+    setLaterEvents(
+      [...afterWeek.rows]
+        .filter((r) => r.status !== 'rejected')
+        .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
+        .slice(0, LATER_COUNT),
+    );
     setPeople(people);
     setTasks(taskRows ?? []);
     setHomework(homeworkRows ?? []);
@@ -125,6 +137,8 @@ export default function TodayScreen() {
 
   const todayEvents = sections[0]?.data ?? [];
   const comingUp = sections.slice(1);
+  // A whole empty week reads better as one line than six "Nothing planned".
+  const weekEmpty = comingUp.every((d) => !d.data.length);
   const later = comingUp.find((d) => d.data.length)?.data[0] ?? null;
   const pendingLabel = isParent ? 'needs your OK (above)' : 'waiting for a parent';
   const names = useMemo(() => people.map((p) => p.nickname), [people]);
@@ -197,7 +211,7 @@ export default function TodayScreen() {
       <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
         <KeyboardAvoidingView style={[styles.flex, Readable]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <SectionList
-            sections={comingUp}
+            sections={weekEmpty ? [] : comingUp}
             keyExtractor={(e) => `${e.event_id}:${e.occurrence_date}`}
             contentContainerStyle={styles.list}
             stickySectionHeadersEnabled
@@ -287,6 +301,16 @@ export default function TodayScreen() {
                 <ThemedText type="smallBold">{section.title}</ThemedText>
               </ThemedView>
             )}
+            ListFooterComponent={
+              <>
+                {weekEmpty && (
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyWeek}>
+                    Nothing planned this week
+                  </ThemedText>
+                )}
+                <LaterList events={laterEvents} />
+              </>
+            }
             renderSectionFooter={({ section }) =>
               section.data.length ? null : (
                 <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
@@ -311,6 +335,7 @@ const styles = StyleSheet.create({
   comingUpHead: { marginTop: Spacing.two },
   dayHeader: { paddingTop: Spacing.three, paddingBottom: Spacing.one, borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { paddingVertical: Spacing.two, paddingLeft: 72 },
+  emptyWeek: { paddingVertical: Spacing.three },
   waiting: { gap: Spacing.two },
   helpers: { gap: Spacing.two },
   card: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one, borderWidth: 1.5 },

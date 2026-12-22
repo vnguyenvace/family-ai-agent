@@ -1,7 +1,7 @@
 // deno test supabase/functions/_shared/agent.test.ts
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 
-import { buildContextNote, conversationTitle, extractReply, splitSuggestions, type StoredMessage, toApiHistory } from "./agent.ts";
+import { buildContextNote, conversationTitle, extractReply, plainText, splitSuggestions, type StoredMessage, toApiHistory } from "./agent.ts";
 
 const msg = (role: "user" | "assistant", text: string): StoredMessage => ({ role, content: [{ type: "text", text }] });
 
@@ -90,4 +90,9 @@ Deno.test("conversation titles come from the first message", () => {
   assertEquals(conversationTitle("Add these dates\nand more", true), "📷 Add these dates");
   assertEquals(conversationTitle("", true), "📷 Photo");
   assertEquals(conversationTitle("   ", false), "New chat");
+});
+
+Deno.test("plain text for older app versions drops the bold marks", () => {
+  assertEquals(plainText("Swimming is at **4pm** at the **pool**.\n- Towel"), "Swimming is at 4pm at the pool.\n- Towel");
+  assertEquals(plainText("A stray ** mark"), "A stray  mark");
 });

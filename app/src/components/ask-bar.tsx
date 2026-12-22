@@ -56,7 +56,9 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
           onBlur={() => setFocused(false)}
           onSubmitEditing={() => ask()}
           returnKeyType="send"
-          placeholder="Ask nBOT or add an event…"
+          placeholder="Ask nBOT…"
+          // Keep the hint from outgrowing the box on large text sizes (iOS then spreads it oddly).
+          maxFontSizeMultiplier={1.4}
           placeholderTextColor={theme.textSecondary}
           accessibilityLabel="Ask nBOT"
           style={[styles.input, { color: theme.text }]}

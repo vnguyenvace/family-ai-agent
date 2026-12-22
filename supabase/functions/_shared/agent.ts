@@ -75,6 +75,9 @@ export function conversationTitle(message: string, hasImage: boolean): string {
   return text || "New chat";
 }
 
+/** For app versions without formatting: drop the ** marks (lists read fine as they are). */
+export const plainText = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*\*/g, "");
+
 const NEXT_LINE = /\n?\[\[next:([^\]]*)\]\]\s*$/i;
 
 /**

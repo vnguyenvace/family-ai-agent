@@ -27,10 +27,15 @@ const READ_ALOUD_KEY = 'voice-read-aloud';
 /** Pause lengths offered in Settings (0 = off: tap send yourself). */
 export const AUTO_SEND_OPTIONS = [0, 1000, 1500, 2000, 3000] as const;
 
-/** Milliseconds of silence after which dictation sends by itself; 0 = off. */
+/** Used until someone picks their own pause in Settings (hands-free by default). */
+export const DEFAULT_AUTO_SEND_MS = 2000;
+
+/** Milliseconds of silence after which dictation sends by itself; 0 = off (chosen in Settings). */
 export function getAutoSendMs(): number {
-  const v = Number(localStorage.getItem(AUTO_SEND_KEY) ?? 0);
-  return (AUTO_SEND_OPTIONS as readonly number[]).includes(v) ? v : 0;
+  const stored = localStorage.getItem(AUTO_SEND_KEY);
+  if (stored === null) return DEFAULT_AUTO_SEND_MS;
+  const v = Number(stored);
+  return (AUTO_SEND_OPTIONS as readonly number[]).includes(v) ? v : DEFAULT_AUTO_SEND_MS;
 }
 export const setAutoSendMs = (ms: number) => localStorage.setItem(AUTO_SEND_KEY, String(ms));
 export const autoSendLabel = (ms: number) => (ms ? `After ${ms / 1000} s pause` : 'Off – tap send');

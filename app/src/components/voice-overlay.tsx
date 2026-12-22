@@ -23,11 +23,9 @@ import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { useDictation } from "@/hooks/use-dictation";
 import { useTheme } from "@/hooks/use-theme";
-import { getAutoSendMs } from "@/lib/voice-settings";
+import { DEFAULT_AUTO_SEND_MS, getAutoSendMs } from "@/lib/voice-settings";
 
 const ORB = 200;
-/** Silence that ends a spoken message, unless a different pause is chosen in Settings. */
-const DEFAULT_PAUSE_MS = 3000;
 
 // The orb's light: soft blue into the nBOT navy, with pink and lavender swirling inside.
 const ORB_FILL =
@@ -60,7 +58,8 @@ export function VoiceOverlay({
   const dark = useColorScheme() === "dark";
   const reduceMotion = useReducedMotion();
   const [text, setText] = useState("");
-  const pauseMs = getAutoSendMs() || DEFAULT_PAUSE_MS;
+  // The voice view always sends after a pause, even if "Send automatically" is set to Off.
+  const pauseMs = getAutoSendMs() || DEFAULT_AUTO_SEND_MS;
 
   // Voice level 0..1, eased so the orb moves smoothly rather than jittering.
   const level = useSharedValue(0);

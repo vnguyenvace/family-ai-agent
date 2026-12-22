@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { VoiceOverlay } from '@/components/voice-overlay';
 import { Spacing } from '@/constants/theme';
-import { useDictation } from '@/hooks/use-dictation';
 import { useTheme } from '@/hooks/use-theme';
 
 /** Makes each question new, so asking the same thing twice still sends. */
@@ -19,25 +19,16 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
   const theme = useTheme();
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
-  const usedVoice = useRef(false);
-  const dictation = useDictation({ setText, hints: names, onAutoSend: (spoken) => ask(spoken) });
+  const [voice, setVoice] = useState(false); // the full-screen voice view is open
 
-  function ask(question = text) {
-    if (dictation.listening) dictation.stop();
+  function ask(question = text, spoken = false) {
     const q = question.trim();
     if (!q) return;
-    const voice = usedVoice.current;
-    usedVoice.current = false;
     setText('');
     Keyboard.dismiss();
-    router.navigate({ pathname: '/chat', params: { ask: q, t: questionId(), voice: voice ? '1' : '0' } });
+    router.navigate({ pathname: '/chat', params: { ask: q, t: questionId(), voice: spoken ? '1' : '0' } });
   }
 
-  function toggleMic() {
-    if (dictation.listening) return dictation.stop();
-    usedVoice.current = true;
-    dictation.start(text);
-  }
 
   return (
     <View style={styles.wrap}>
@@ -56,11 +47,6 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
           ))}
         </ScrollView>
       )}
-      {dictation.error && (
-        <ThemedText type="small" style={{ color: theme.danger }}>
-          {dictation.error}
-        </ThemedText>
-      )}
       <View style={[styles.bar, { backgroundColor: theme.surface, borderColor: focused ? theme.accent : theme.backgroundSelected }]}>
         <SymbolView name="sparkles" size={18} tintColor={theme.accent} />
         <TextInput
@@ -70,30 +56,38 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
           onBlur={() => setFocused(false)}
           onSubmitEditing={() => ask()}
           returnKeyType="send"
-          placeholder={dictation.listening ? 'Listening…' : 'Ask nBOT or add an event…'}
+          placeholder="Ask nBOT or add an event…"
           placeholderTextColor={theme.textSecondary}
           accessibilityLabel="Ask nBOT"
           style={[styles.input, { color: theme.text }]}
         />
-        {text.trim() && !dictation.listening ? (
+        {text.trim() ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Ask" onPress={() => ask()} hitSlop={8}>
             <SymbolView name="arrow.up.circle.fill" size={32} tintColor={theme.accent} />
           </Pressable>
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={dictation.listening ? 'Stop listening' : 'Speak'}
-            onPress={toggleMic}
+            accessibilityLabel="Speak"
+            onPress={() => {
+              Keyboard.dismiss();
+              setVoice(true);
+            }}
             hitSlop={8}
-            style={[styles.mic, { backgroundColor: dictation.listening ? theme.today : theme.accentSoft }]}>
-            <SymbolView
-              name={dictation.listening ? 'stop.fill' : 'mic.fill'}
-              size={16}
-              tintColor={dictation.listening ? theme.onAccent : theme.accent}
-            />
+            style={[styles.mic, { backgroundColor: theme.accentSoft }]}>
+            <SymbolView name="mic.fill" size={16} tintColor={theme.accent} />
           </Pressable>
         )}
       </View>
+      <VoiceOverlay
+        visible={voice}
+        hints={names}
+        onClose={() => setVoice(false)}
+        onSend={(spoken) => {
+          setVoice(false);
+          ask(spoken, true);
+        }}
+      />
     </View>
   );
 }

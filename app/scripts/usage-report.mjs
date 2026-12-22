@@ -1,7 +1,9 @@
 // Claude cost per family from the ai_usage table.
-// Usage: npm run usage                 (local Supabase, last 30 days)
-//        npm run usage -- --remote     (live project)
-//        npm run usage -- --days 7
+// Usage (from app/): bash scripts/usage-report.sh             (local Supabase, last 30 days)
+//                    bash scripts/usage-report.sh --remote    (live project)
+//                    bash scripts/usage-report.sh --days 7
+// (Not an npm script on purpose: package.json scripts are part of the app's
+// fingerprint, and changing them stops over-the-air updates reaching store builds.)
 import { createClient } from '@supabase/supabase-js';
 
 // US$ per million tokens (Claude API list prices, checked Dec 2026; update if they change).
@@ -17,7 +19,7 @@ const PRICES = {
 const days = Number(process.argv[process.argv.indexOf('--days') + 1]) || 30;
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SECRET_KEY;
-if (!url || !key) throw new Error('Run through `npm run usage`, which sets SUPABASE_URL and SUPABASE_SECRET_KEY.');
+if (!url || !key) throw new Error('Run through scripts/usage-report.sh, which sets SUPABASE_URL and SUPABASE_SECRET_KEY.');
 const admin = createClient(url, key, { auth: { persistSession: false } });
 
 const unknown = new Set();

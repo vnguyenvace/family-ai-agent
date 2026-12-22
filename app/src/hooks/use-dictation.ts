@@ -22,12 +22,15 @@ export function useDictation({
   setText,
   onAutoSend,
   hints = [],
+  onVolume,
 }: {
   setText: (text: string) => void;
   /** Called with the full text after the pause set in Settings (if auto-send is on). */
   onAutoSend?: (text: string) => void;
   /** Unusual words to recognise, e.g. the family's nicknames. */
   hints?: string[];
+  /** How loud the person is speaking, 0 (silence) to 1, about 10 times a second. */
+  onVolume?: (level: number) => void;
 }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +70,10 @@ export function useDictation({
       }, wait);
     }
   });
+  useSpeechRecognitionEvent('volumechange', (event) => {
+    // -2..10 from the recognizer; below 0 is inaudible.
+    if (mine.current && onVolume) onVolume(Math.min(1, Math.max(0, event.value / 10)));
+  });
   useSpeechRecognitionEvent('error', (event) => {
     if (!mine.current) return;
     mine.current = false;
@@ -103,8 +110,9 @@ export function useDictation({
       addsPunctuation: true,
       iosTaskHint: 'dictation',
       contextualStrings: hints.slice(0, 50),
+      volumeChangeEventOptions: { enabled: !!onVolume, intervalMillis: 100 },
     });
-  }, [hints]);
+  }, [hints, onVolume]);
 
   /** Stop listening without sending (tapping stop cancels a pending auto-send). */
   const stop = useCallback(() => {

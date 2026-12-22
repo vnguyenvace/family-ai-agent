@@ -18,8 +18,8 @@ import { SymbolView } from 'expo-symbols';
 import { ActionCard } from '@/components/action-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { VoiceOverlay } from '@/components/voice-overlay';
 import { Readable, Spacing } from '@/constants/theme';
-import { useDictation } from '@/hooks/use-dictation';
 import { useTheme } from '@/hooks/use-theme';
 import { syncCalendars } from '@/lib/calendar-sync';
 import { type ChatMessage, decideAction, loadChat, streamChat } from '@/lib/chat';
@@ -43,18 +43,13 @@ export default function ChatScreen() {
   const [photo, setPhoto] = useState<PickedPhoto | null>(null); // attached, not yet sent
   const [confirmingAll, setConfirmingAll] = useState<string | null>(null); // message id
 
-  // Speech to text: fills the box as you talk; you still tap send.
-  const usedVoice = useRef(false); // was the message being written dictated?
-  const dictation = useDictation({
-    setText: setDraft,
-    hints: names,
-    onAutoSend: (text) => send(text), // hands-free: sends after the pause set in Settings
-  });
+  // Voice: the full-screen voice view listens and hands back the words to send.
+  const usedVoice = useRef(false); // was this message spoken? (spoken questions can get spoken answers)
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
-  function startDictation() {
+  function openVoice() {
     Speech.stop(); // don't talk over the person
-    usedVoice.current = true;
-    dictation.start(draft);
+    setVoiceOpen(true);
   }
 
   function readAloud(text: string, viaVoice: boolean) {
@@ -76,7 +71,6 @@ export default function ChatScreen() {
   }, []);
 
   async function send(spoken?: string) {
-    if (dictation.listening) dictation.stop();
     Speech.stop();
     const viaVoice = usedVoice.current;
     usedVoice.current = false;
@@ -240,7 +234,7 @@ export default function ChatScreen() {
             />
           )}
 
-          {(error ?? dictation.error) && <ThemedText style={[styles.error, { color: theme.danger }]}>{error ?? dictation.error}</ThemedText>}
+          {error && <ThemedText style={[styles.error, { color: theme.danger }]}>{error}</ThemedText>}
 
           {photo && (
             <View style={styles.attachment}>
@@ -266,7 +260,7 @@ export default function ChatScreen() {
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder={dictation.listening ? 'Listening…' : photo ? 'Add a note (optional)' : 'Message'}
+              placeholder={photo ? 'Add a note (optional)' : 'Message'}
               placeholderTextColor={theme.textSecondary}
               multiline
               maxLength={4000}
@@ -274,14 +268,14 @@ export default function ChatScreen() {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={dictation.listening ? 'Stop dictation' : 'Dictate a message'}
-              onPress={() => (dictation.listening ? dictation.stop() : startDictation())}
+              accessibilityLabel="Speak a message"
+              onPress={openVoice}
               disabled={sending}
               style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
               <SymbolView
-                name={dictation.listening ? 'stop.circle.fill' : 'mic.circle.fill'}
+                name="mic.circle.fill"
                 size={34}
-                tintColor={dictation.listening ? theme.today : theme.textSecondary}
+                tintColor={theme.textSecondary}
               />
             </Pressable>
             <Pressable
@@ -295,6 +289,16 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
+      <VoiceOverlay
+        visible={voiceOpen}
+        hints={names}
+        onClose={() => setVoiceOpen(false)}
+        onSend={(spoken) => {
+          setVoiceOpen(false);
+          usedVoice.current = true;
+          send(spoken);
+        }}
+      />
     </ThemedView>
   );
 }

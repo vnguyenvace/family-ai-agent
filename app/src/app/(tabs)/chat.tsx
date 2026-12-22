@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -9,42 +9,63 @@ import {
   StyleSheet,
   TextInput,
   View,
-} from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
-import * as Speech from 'expo-speech';
-import { SymbolView } from 'expo-symbols';
+} from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "expo-image";
+import * as Speech from "expo-speech";
+import { SymbolView } from "expo-symbols";
 
-import { ActionCard } from '@/components/action-card';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { FormattedText } from '@/components/formatted-text';
-import { ConversationHistory } from '@/components/conversation-history';
-import { HelperTiles } from '@/components/helper-tiles';
-import { VoiceOverlay } from '@/components/voice-overlay';
-import { Readable, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { syncCalendars } from '@/lib/calendar-sync';
-import { type ChatMessage, type Conversation, decideAction, latestConversation, loadChat, streamChat } from '@/lib/chat';
-import { type PickedPhoto, pickPhoto } from '@/lib/photo';
-import { useSession } from '@/lib/session';
-import { hideNextLine } from '@/lib/format';
-import { helpersFor, type Helper } from '@/lib/helpers';
-import { getReadAloud, getVoiceLanguage } from '@/lib/voice-settings';
-import { supabase } from '@/lib/supabase';
+import { ActionCard } from "@/components/action-card";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import { FormattedText } from "@/components/formatted-text";
+import { ConversationHistory } from "@/components/conversation-history";
+import { HelperTiles } from "@/components/helper-tiles";
+import { TutorWelcome } from "@/components/tutor-welcome";
+import { VoiceOverlay } from "@/components/voice-overlay";
+import { Readable, Spacing } from "@/constants/theme";
+import { useTheme } from "@/hooks/use-theme";
+import { syncCalendars } from "@/lib/calendar-sync";
+import {
+  type ChatMessage,
+  type Conversation,
+  decideAction,
+  latestConversation,
+  loadChat,
+  streamChat,
+} from "@/lib/chat";
+import { type PickedPhoto, pickPhoto } from "@/lib/photo";
+import { useSession } from "@/lib/session";
+import { hideNextLine } from "@/lib/format";
+import { tutorSuggestions, type TutorHomework } from "@/lib/tutor";
+import { helpersFor, type Helper } from "@/lib/helpers";
+import { getReadAloud, getVoiceLanguage } from "@/lib/voice-settings";
+import { supabase } from "@/lib/supabase";
 
 export default function ChatScreen() {
   const theme = useTheme();
   const { member } = useSession();
   const [messages, setMessages] = useState<ChatMessage[]>([]); // newest first
   // The open conversation; null = a new chat that starts with the next message.
-  const [conversation, setConversation] = useState<Pick<Conversation, 'id' | 'title'> | null>(null);
+  const [conversation, setConversation] = useState<Pick<
+    Conversation,
+    "id" | "title" | "kind"
+  > | null>(null);
+  // What a new chat (no conversation yet) will be: an ordinary chat or a tutor chat.
+  const [newMode, setNewMode] = useState<"chat" | "tutor">("chat");
+  const tutor = conversation
+    ? conversation.kind === "tutor"
+    : newMode === "tutor";
+  const [tutorIdeas, setTutorIdeas] = useState<string[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [live, setLive] = useState<{ text: string; status: string }>({ text: '', status: '' }); // reply being written
+  const [live, setLive] = useState<{ text: string; status: string }>({
+    text: "",
+    status: "",
+  }); // reply being written
   const [error, setError] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null); // action id
   const [names, setNames] = useState<string[]>([]);
@@ -62,15 +83,20 @@ export default function ChatScreen() {
 
   function readAloud(text: string, viaVoice: boolean) {
     const mode = getReadAloud();
-    if (mode === 'off' || (mode === 'voice' && !viaVoice) || !text) return;
+    if (mode === "off" || (mode === "voice" && !viaVoice) || !text) return;
     // Speak the words, not the formatting marks.
-    const spoken = text.replace(/\*\*/g, '').replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm, '');
+    const spoken = text
+      .replace(/\*\*/g, "")
+      .replace(/^\s*(?:[-•*]|\d+[.)])\s+/gm, "");
     Speech.speak(spoken, { language: getVoiceLanguage() ?? undefined });
   }
 
   useEffect(() => {
     // Family nicknames help the recognizer spell unusual names.
-    supabase.from('family_members').select('nickname').then(({ data }) => setNames((data ?? []).map((m) => m.nickname)));
+    supabase
+      .from("family_members")
+      .select("nickname")
+      .then(({ data }) => setNames((data ?? []).map((m) => m.nickname)));
   }, []);
 
   // Open the most recently used conversation.
@@ -84,12 +110,13 @@ export default function ChatScreen() {
       .finally(() => setLoading(false));
   }, []);
 
-  /** Start a fresh chat: the next message begins a new conversation. */
-  function newChat() {
+  /** Start a fresh chat (or tutor chat): the next message begins a new conversation. */
+  function newChat(mode: "chat" | "tutor" = "chat") {
     Speech.stop();
+    setNewMode(mode);
     setConversation(null);
     setMessages([]);
-    setDraft('');
+    setDraft("");
     setPhoto(null);
     setError(null);
   }
@@ -119,20 +146,20 @@ export default function ChatScreen() {
     const attached = photo;
     const optimistic: ChatMessage = {
       id: `local-${Date.now()}`,
-      role: 'user',
-      text: attached ? `📷 Photo${text ? `\n${text}` : ''}` : text,
+      role: "user",
+      text: attached ? `📷 Photo${text ? `\n${text}` : ""}` : text,
       created_at: new Date().toISOString(),
       pending: true,
       actions: [],
     };
     setMessages((m) => (fresh ? [optimistic] : [optimistic, ...m]));
     if (fresh) setConversation(null);
-    setDraft('');
+    setDraft("");
     setPhoto(null);
     setSending(true);
     setError(null);
     try {
-      setLive({ text: '', status: '' });
+      setLive({ text: "", status: "" });
       const { reply, conversation: conv } = await streamChat(
         text,
         attached?.image,
@@ -141,9 +168,15 @@ export default function ChatScreen() {
           onStatus: (status) => setLive((l) => ({ ...l, status })),
         },
         fresh ? null : (conversation?.id ?? null),
+        fresh ? "chat" : newMode,
       );
       if (conv) setConversation(conv);
-      setMessages((m) => [reply, ...m.map((x) => (x.id === optimistic.id ? { ...x, pending: false } : x))]);
+      setMessages((m) => [
+        reply,
+        ...m.map((x) =>
+          x.id === optimistic.id ? { ...x, pending: false } : x,
+        ),
+      ]);
       readAloud(reply.text, viaVoice);
     } catch (e) {
       setError((e as Error).message);
@@ -167,11 +200,12 @@ export default function ChatScreen() {
 
   async function confirmAll(message: ChatMessage) {
     setConfirmingAll(message.id);
-    for (const a of message.actions.filter((x) => x.status === 'pending')) await decide(a.id, 'confirm');
+    for (const a of message.actions.filter((x) => x.status === "pending"))
+      await decide(a.id, "confirm");
     setConfirmingAll(null);
   }
 
-  async function decide(actionId: string, decision: 'confirm' | 'cancel') {
+  async function decide(actionId: string, decision: "confirm" | "cancel") {
     setDeciding(actionId);
     setError(null);
     try {
@@ -184,8 +218,10 @@ export default function ChatScreen() {
         return note ? [note, ...updated] : updated;
       });
       // Put a confirmed change on the calendars straight away (no-op unless this is the sync phone).
-      if (action.status === 'confirmed' && member?.role === 'parent') {
-        syncCalendars().catch((e: Error) => console.warn('Calendar sync failed:', e.message));
+      if (action.status === "confirmed" && member?.role === "parent") {
+        syncCalendars().catch((e: Error) =>
+          console.warn("Calendar sync failed:", e.message),
+        );
       }
     } catch (e) {
       setError((e as Error).message);
@@ -201,7 +237,8 @@ export default function ChatScreen() {
   function pickHelper(h: Helper) {
     setHelpersOpen(false);
     // Each helper is its own topic, so it starts a new conversation.
-    if (h.photo) {
+    if (h.tutor) newChat("tutor");
+    else if (h.photo) {
       newChat();
       setDraft(h.photo);
       attach();
@@ -210,31 +247,123 @@ export default function ChatScreen() {
 
   // A question from Today's ask bar: send it once the chat has loaded.
   // …or a "Snap a notice" tile on Today: open the photo picker with its note ready.
-  const { ask, snap, t, voice } = useLocalSearchParams<{ ask?: string; snap?: string; t?: string; voice?: string }>();
+  const {
+    ask,
+    snap,
+    tutor: tutorParam,
+    t,
+    voice,
+  } = useLocalSearchParams<{
+    ask?: string;
+    snap?: string;
+    tutor?: string;
+    t?: string;
+    voice?: string;
+  }>();
   const asked = useRef<string | null>(null);
   useEffect(() => {
-    if ((!ask && !snap) || !t || loading || asked.current === t) return;
+    if ((!ask && !snap && !tutorParam) || !t || loading || asked.current === t)
+      return;
     asked.current = t;
-    usedVoice.current = voice === '1'; // spoken questions get spoken answers (if on in Settings)
+    usedVoice.current = voice === "1"; // spoken questions get spoken answers (if on in Settings)
     // After this render; not cancelled, so the request can't get lost.
-    setTimeout(() => (snap ? pickHelper({ id: 'snap', emoji: '', title: '', subtitle: '', photo: snap }) : send(ask!, true)), 0);
+    setTimeout(
+      () =>
+        tutorParam
+          ? newChat("tutor")
+          : snap
+            ? pickHelper({
+                id: "snap",
+                emoji: "",
+                title: "",
+                subtitle: "",
+                photo: snap,
+              })
+            : send(ask!, true),
+      0,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- send is a plain function; run once per question
-  }, [ask, snap, t, loading]);
+  }, [ask, snap, tutorParam, t, loading]);
+
+  // "Try these" on the Tutor screen, from homework due soon (RLS: a child sees their own).
+  useEffect(() => {
+    if (!tutor || conversation) return;
+    let live = true;
+    supabase
+      .from("homework")
+      .select(
+        "subject, description, due_date, family_members!homework_member_id_fkey(nickname)",
+      )
+      .neq("status", "done")
+      .gte("due_date", new Date().toISOString().slice(0, 10))
+      .order("due_date")
+      .limit(6)
+      .then(({ data }) => {
+        if (!live) return;
+        const rows: TutorHomework[] = (data ?? []).map((h) => ({
+          subject: h.subject,
+          description: h.description,
+          due_date: h.due_date,
+          who:
+            (h.family_members as { nickname: string } | null)?.nickname ?? null,
+        }));
+        setTutorIdeas(tutorSuggestions(rows, member?.role === "parent"));
+      });
+    return () => {
+      live = false;
+    };
+  }, [tutor, conversation, member?.role]);
 
   return (
     <ThemedView style={styles.flex}>
       {/* Bottom edge: inside native tabs this includes the floating tab bar. */}
-      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView style={[styles.flex, Readable]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={[styles.header, { borderBottomColor: theme.backgroundSelected }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Your chats" onPress={() => setHistoryOpen(true)} hitSlop={8}>
-              <SymbolView name="clock.arrow.circlepath" size={22} tintColor={theme.accent} />
+      <SafeAreaView style={styles.flex} edges={["top", "bottom"]}>
+        <KeyboardAvoidingView
+          style={[styles.flex, Readable]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View
+            style={[
+              styles.header,
+              { borderBottomColor: theme.backgroundSelected },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Your chats"
+              onPress={() => setHistoryOpen(true)}
+              hitSlop={8}
+            >
+              <SymbolView
+                name="clock.arrow.circlepath"
+                size={22}
+                tintColor={theme.accent}
+              />
             </Pressable>
-            <ThemedText type="smallBold" numberOfLines={1} style={styles.headerTitle}>
-              {conversation?.title ?? 'New chat'}
+            <ThemedText
+              type="smallBold"
+              numberOfLines={1}
+              style={styles.headerTitle}
+            >
+              {conversation?.title ??
+                (tutor
+                  ? member?.role === "parent"
+                    ? "🎓 Help me explain"
+                    : "📚 Tutor"
+                  : "New chat")}
             </ThemedText>
-            <Pressable accessibilityRole="button" accessibilityLabel="New chat" onPress={newChat} disabled={sending} hitSlop={8}>
-              <SymbolView name="square.and.pencil" size={22} tintColor={theme.accent} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New chat"
+              onPress={() => newChat()}
+              disabled={sending}
+              hitSlop={8}
+            >
+              <SymbolView
+                name="square.and.pencil"
+                size={22}
+                tintColor={theme.accent}
+              />
             </Pressable>
           </View>
           {loading ? (
@@ -249,35 +378,81 @@ export default function ChatScreen() {
               keyboardShouldPersistTaps="handled" // Confirm/Cancel work on the first tap while the keyboard is up
               ListHeaderComponent={
                 sending ? (
-                  <View style={[styles.bubble, styles.assistant, styles.live, { backgroundColor: theme.surface }]}>
+                  <View
+                    style={[
+                      styles.bubble,
+                      styles.assistant,
+                      styles.live,
+                      { backgroundColor: theme.surface },
+                    ]}
+                  >
                     {live.text ? (
                       <FormattedText text={hideNextLine(live.text)} />
                     ) : (
-                      <ThemedText themeColor="textSecondary">{live.status || 'Thinking…'}</ThemedText>
+                      <ThemedText themeColor="textSecondary">
+                        {live.status || "Thinking…"}
+                      </ThemedText>
                     )}
                   </View>
                 ) : undefined
               }
               ListEmptyComponent={
                 <View style={styles.empty}>
-                  <ThemedText type="subtitle" style={styles.center}>
-                    How can I help?
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-                    Pick one, or just type or talk below.
-                  </ThemedText>
-                  <HelperTiles helpers={helpers} onPick={pickHelper} layout="grid" />
+                  {tutor ? (
+                    <TutorWelcome
+                      name={member?.nickname}
+                      isParent={member?.role === "parent"}
+                      suggestions={tutorIdeas}
+                      onAsk={(q) => send(q)}
+                      onSnap={() => {
+                        setDraft(
+                          member?.role === "parent"
+                            ? "Help me explain this homework to my child."
+                            : "Help me with this worksheet, one question at a time.",
+                        );
+                        attach();
+                      }}
+                      onSpeak={openVoice}
+                    />
+                  ) : (
+                    <>
+                      <ThemedText type="subtitle" style={styles.center}>
+                        How can I help?
+                      </ThemedText>
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        style={styles.center}
+                      >
+                        Pick one, or just type or talk below.
+                      </ThemedText>
+                      <HelperTiles
+                        helpers={helpers}
+                        onPick={pickHelper}
+                        layout="grid"
+                      />
+                    </>
+                  )}
                 </View>
               }
               renderItem={({ item, index }) => (
-                <View style={[styles.item, item.role === 'user' ? styles.user : styles.assistant]}>
+                <View
+                  style={[
+                    styles.item,
+                    item.role === "user" ? styles.user : styles.assistant,
+                  ]}
+                >
                   <View
                     style={[
                       styles.bubble,
-                      { backgroundColor: item.role === 'user' ? theme.accent : theme.surface },
+                      {
+                        backgroundColor:
+                          item.role === "user" ? theme.accent : theme.surface,
+                      },
                       item.pending && { opacity: 0.6 },
-                    ]}>
-                    {item.role === 'assistant' ? (
+                    ]}
+                  >
+                    {item.role === "assistant" ? (
                       <FormattedText text={item.text} />
                     ) : (
                       <ThemedText style={{ color: theme.onAccent }} selectable>
@@ -286,58 +461,102 @@ export default function ChatScreen() {
                     )}
                   </View>
                   {item.actions.map((a) => (
-                    <ActionCard key={a.id} action={a} busy={deciding === a.id} onDecide={(d) => decide(a.id, d)} />
+                    <ActionCard
+                      key={a.id}
+                      action={a}
+                      busy={deciding === a.id}
+                      onDecide={(d) => decide(a.id, d)}
+                    />
                   ))}
-                  {item.actions.filter((a) => a.status === 'pending').length >= 2 && (
+                  {item.actions.filter((a) => a.status === "pending").length >=
+                    2 && (
                     <Pressable
                       accessibilityRole="button"
                       disabled={!!confirmingAll || !!deciding}
                       onPress={() => confirmAll(item)}
                       style={({ pressed }) => [
                         styles.confirmAll,
-                        { backgroundColor: theme.accent, opacity: pressed || confirmingAll ? 0.6 : 1 },
-                      ]}>
-                      <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
+                        {
+                          backgroundColor: theme.accent,
+                          opacity: pressed || confirmingAll ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <ThemedText
+                        type="smallBold"
+                        style={{ color: theme.onAccent }}
+                      >
                         {confirmingAll === item.id
-                          ? 'Confirming…'
-                          : `Confirm all ${item.actions.filter((a) => a.status === 'pending').length}`}
+                          ? "Confirming…"
+                          : `Confirm all ${item.actions.filter((a) => a.status === "pending").length}`}
                       </ThemedText>
                     </Pressable>
                   )}
                   {/* Follow-up chips, only under the newest reply (the list is newest first). */}
-                  {index === 0 && !sending && item.role === 'assistant' && !!item.suggestions?.length && (
-                    <View style={styles.chips}>
-                      {item.suggestions.map((s) => (
-                        <Pressable
-                          key={s}
-                          accessibilityRole="button"
-                          onPress={() => send(s)}
-                          style={({ pressed }) => [
-                            styles.chip,
-                            { borderColor: theme.accent, opacity: pressed ? 0.6 : 1 },
-                          ]}>
-                          <ThemedText type="small" style={{ color: theme.accent }}>
-                            {s}
-                          </ThemedText>
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
+                  {index === 0 &&
+                    !sending &&
+                    item.role === "assistant" &&
+                    !!item.suggestions?.length && (
+                      <View style={styles.chips}>
+                        {item.suggestions.map((s) => (
+                          <Pressable
+                            key={s}
+                            accessibilityRole="button"
+                            onPress={() => send(s)}
+                            style={({ pressed }) => [
+                              styles.chip,
+                              {
+                                borderColor: theme.accent,
+                                opacity: pressed ? 0.6 : 1,
+                              },
+                            ]}
+                          >
+                            <ThemedText
+                              type="small"
+                              style={{ color: theme.accent }}
+                            >
+                              {s}
+                            </ThemedText>
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
                 </View>
               )}
             />
           )}
 
-          {error && <ThemedText style={[styles.error, { color: theme.danger }]}>{error}</ThemedText>}
+          {error && (
+            <ThemedText style={[styles.error, { color: theme.danger }]}>
+              {error}
+            </ThemedText>
+          )}
 
           {photo && (
             <View style={styles.attachment}>
-              <Image source={{ uri: photo.uri }} style={styles.thumb} contentFit="cover" />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+              <Image
+                source={{ uri: photo.uri }}
+                style={styles.thumb}
+                contentFit="cover"
+              />
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                style={styles.flex}
+              >
                 Photo attached. Add a note if you like, then send.
               </ThemedText>
-              <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setPhoto(null)} hitSlop={10}>
-                <SymbolView name="xmark.circle.fill" size={24} tintColor={theme.textSecondary} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+                onPress={() => setPhoto(null)}
+                hitSlop={10}
+              >
+                <SymbolView
+                  name="xmark.circle.fill"
+                  size={24}
+                  tintColor={theme.textSecondary}
+                />
               </Pressable>
             </View>
           )}
@@ -348,7 +567,11 @@ export default function ChatScreen() {
               accessibilityLabel="Family helpers"
               onPress={() => setHelpersOpen(true)}
               disabled={sending}
-              style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
+              style={({ pressed }) => [
+                styles.send,
+                { opacity: sending || pressed ? 0.4 : 1 },
+              ]}
+            >
               <SymbolView name="sparkles" size={26} tintColor={theme.accent} />
             </Pressable>
             <Pressable
@@ -356,24 +579,39 @@ export default function ChatScreen() {
               accessibilityLabel="Add a photo"
               onPress={attach}
               disabled={sending}
-              style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
-              <SymbolView name="camera.circle.fill" size={34} tintColor={theme.textSecondary} />
+              style={({ pressed }) => [
+                styles.send,
+                { opacity: sending || pressed ? 0.4 : 1 },
+              ]}
+            >
+              <SymbolView
+                name="camera.circle.fill"
+                size={34}
+                tintColor={theme.textSecondary}
+              />
             </Pressable>
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder={photo ? 'Add a note (optional)' : 'Message'}
+              placeholder={photo ? "Add a note (optional)" : "Message"}
               placeholderTextColor={theme.textSecondary}
               multiline
               maxLength={4000}
-              style={[styles.input, { backgroundColor: theme.backgroundElement, color: theme.text }]}
+              style={[
+                styles.input,
+                { backgroundColor: theme.backgroundElement, color: theme.text },
+              ]}
             />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Speak a message"
               onPress={openVoice}
               disabled={sending}
-              style={({ pressed }) => [styles.send, { opacity: sending || pressed ? 0.4 : 1 }]}>
+              style={({ pressed }) => [
+                styles.send,
+                { opacity: sending || pressed ? 0.4 : 1 },
+              ]}
+            >
               <SymbolView
                 name="mic.circle.fill"
                 size={34}
@@ -385,8 +623,19 @@ export default function ChatScreen() {
               accessibilityLabel="Send"
               onPress={() => send()}
               disabled={(!draft.trim() && !photo) || sending}
-              style={({ pressed }) => [styles.send, { opacity: (!draft.trim() && !photo) || sending || pressed ? 0.4 : 1 }]}>
-              <SymbolView name="arrow.up.circle.fill" size={34} tintColor={theme.accent} />
+              style={({ pressed }) => [
+                styles.send,
+                {
+                  opacity:
+                    (!draft.trim() && !photo) || sending || pressed ? 0.4 : 1,
+                },
+              ]}
+            >
+              <SymbolView
+                name="arrow.up.circle.fill"
+                size={34}
+                tintColor={theme.accent}
+              />
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -404,12 +653,26 @@ export default function ChatScreen() {
           if (id === conversation?.id) newChat();
         }}
       />
-      <Modal visible={helpersOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setHelpersOpen(false)}>
+      <Modal
+        visible={helpersOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setHelpersOpen(false)}
+      >
         <ThemedView style={[styles.flex, styles.sheet]}>
           <View style={styles.sheetHead}>
             <ThemedText type="subtitle">Family helpers</ThemedText>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setHelpersOpen(false)} hitSlop={10}>
-              <SymbolView name="xmark.circle.fill" size={28} tintColor={theme.textSecondary} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={() => setHelpersOpen(false)}
+              hitSlop={10}
+            >
+              <SymbolView
+                name="xmark.circle.fill"
+                size={28}
+                tintColor={theme.textSecondary}
+              />
             </Pressable>
           </View>
           <HelperTiles helpers={helpers} onPick={pickHelper} layout="grid" />
@@ -432,32 +695,74 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.two, flexGrow: 1 },
-  item: { maxWidth: '85%', gap: Spacing.two },
-  bubble: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: 18 },
-  user: { alignSelf: 'flex-end' },
-  assistant: { alignSelf: 'flex-start' },
+  item: { maxWidth: "85%", gap: Spacing.two },
+  bubble: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderRadius: 18,
+  },
+  user: { alignSelf: "flex-end" },
+  assistant: { alignSelf: "flex-start" },
   // Inverted list: flip the empty state back the right way up.
-  empty: { flex: 1, justifyContent: 'center', gap: Spacing.two, transform: [{ scaleY: -1 }] },
-  center: { textAlign: 'center' },
+  empty: {
+    flex: 1,
+    justifyContent: "center",
+    gap: Spacing.two,
+    transform: [{ scaleY: -1 }],
+  },
+  center: { textAlign: "center" },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.three,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerTitle: { flex: 1, textAlign: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: 6 },
+  headerTitle: { flex: 1, textAlign: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.two },
+  chip: {
+    borderWidth: 1.5,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 6,
+  },
   sheet: { padding: Spacing.four, gap: Spacing.three },
-  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
-  input: { flex: 1, borderRadius: 20, paddingHorizontal: Spacing.three, paddingTop: 10, paddingBottom: 10, fontSize: 16, maxHeight: 140 },
+  sheetHead: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  composer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  input: {
+    flex: 1,
+    borderRadius: 20,
+    paddingHorizontal: Spacing.three,
+    paddingTop: 10,
+    paddingBottom: 10,
+    fontSize: 16,
+    maxHeight: 140,
+  },
   send: { paddingBottom: 2 },
   error: { paddingHorizontal: Spacing.three },
-  confirmAll: { alignItems: 'center', paddingVertical: Spacing.two, borderRadius: 12 },
-  live: { maxWidth: '85%' },
-  attachment: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingTop: Spacing.two },
+  confirmAll: {
+    alignItems: "center",
+    paddingVertical: Spacing.two,
+    borderRadius: 12,
+  },
+  live: { maxWidth: "85%" },
+  attachment: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+  },
   thumb: { width: 48, height: 48, borderRadius: 8 },
 });

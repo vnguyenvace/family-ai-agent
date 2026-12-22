@@ -11,6 +11,8 @@ export type Helper = {
   ask?: string;
   /** Opens the photo picker; this text goes in the message box to send with the photo. */
   photo?: string;
+  /** Opens the Tutor screen (a tutor chat). */
+  tutor?: boolean;
 };
 
 const PARENT: Helper[] = [
@@ -43,6 +45,13 @@ const PARENT: Helper[] = [
     ask: "Help me plan a party. First ask me who it's for, the date and roughly how many guests. Then suggest a simple plan and propose the event plus to-dos for invitations and shopping.",
   },
   {
+    id: 'explain',
+    emoji: '🎓',
+    title: 'Help me explain',
+    subtitle: "Homework you're helping with",
+    tutor: true,
+  },
+  {
     id: 'school',
     emoji: '✉️',
     title: 'Write to school',
@@ -63,8 +72,8 @@ const CHILD: Helper[] = [
     id: 'homework',
     emoji: '📚',
     title: 'Homework help',
-    subtitle: 'Step by step',
-    ask: "Can you help me with my homework? Ask me what the question is, then help me work it out step by step without giving me the answer.",
+    subtitle: 'Your tutor, step by step',
+    tutor: true,
   },
   {
     id: 'snap',

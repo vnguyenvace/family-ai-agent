@@ -172,9 +172,13 @@ export default function TodayScreen() {
     return true;
   }
 
-  /** A family helper tile opens Chat with its request (or the photo picker for a notice). */
+  /** A family helper tile opens Chat with its request (or the photo picker, or the Tutor). */
   function pickHelper(h: Helper) {
-    const params = h.photo ? { snap: h.photo, t: questionId() } : { ask: h.ask!, t: questionId(), voice: '0' };
+    const params = h.tutor
+      ? { tutor: '1', t: questionId() }
+      : h.photo
+        ? { snap: h.photo, t: questionId() }
+        : { ask: h.ask!, t: questionId(), voice: '0' };
     router.navigate({ pathname: '/chat', params });
   }
   const helpers = helpersFor(member?.role);

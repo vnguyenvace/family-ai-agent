@@ -16,6 +16,8 @@ import {
   buildContextNote,
   type ContextEvent,
   conversationTitle,
+  TUTOR_CHILD,
+  TUTOR_PARENT,
   extractReply,
   splitSuggestions,
   MAX_MESSAGE_CHARS,
@@ -89,21 +91,27 @@ export default {
     }
 
     // Which conversation: the one the app names, a new one, or (older app versions) the latest.
-    let conversation: { id: string; title: string } | null = null;
+    let conversation: { id: string; title: string; kind: string } | null = null;
     if (typeof body?.conversation_id === "string") {
-      const { data } = await admin.from("conversations").select("id, title")
+      const { data } = await admin.from("conversations").select("id, title, kind")
         .eq("id", body.conversation_id).eq("member_id", me.id).maybeSingle(); // incl. Daily summaries, to ask about them
       if (!data) return error(404, "That conversation was not found. Start a new chat.");
       conversation = data;
     } else if (body?.new_conversation !== true) {
-      const { data } = await admin.from("conversations").select("id, title")
+      const { data } = await admin.from("conversations").select("id, title, kind")
         .eq("member_id", me.id).eq("kind", "chat").order("updated_at", { ascending: false }).limit(1).maybeSingle();
       conversation = data;
     }
     if (!conversation) {
       const { data, error: convError } = await admin.from("conversations")
-        .insert({ household_id: me.household_id, member_id: me.id, title: conversationTitle(message, hasImage) })
-        .select("id, title").single();
+        .insert({
+          household_id: me.household_id,
+          member_id: me.id,
+          // A new tutor chat (from the Tutor screen) gets tutoring instructions on every turn.
+          kind: body?.mode === "tutor" ? "tutor" : "chat",
+          title: `${body?.mode === "tutor" ? "📚 " : ""}${conversationTitle(message, hasImage)}`,
+        })
+        .select("id, title, kind").single();
       if (convError || !data) {
         console.error("create conversation failed", convError);
         return error(500, "Could not start a new chat");
@@ -201,7 +209,12 @@ export default {
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default", // a policy decline is retried on Anthropic's recommended model
           tools: buildTools(toolCtx),
-          system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+          system: [
+            { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+            ...(conversation.kind === "tutor"
+              ? [{ type: "text" as const, text: me.role === "parent" ? TUTOR_PARENT : TUTOR_CHILD }]
+              : []),
+          ],
           messages: [
             ...toApiHistory(rows),
             {

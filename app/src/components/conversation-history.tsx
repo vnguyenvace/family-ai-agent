@@ -128,7 +128,7 @@ export function ConversationHistory({
                     { backgroundColor: theme.surface, borderColor: current ? theme.accent : 'transparent', opacity: pressed ? 0.7 : 1 },
                   ]}>
                   <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
-                    <ThemedText>{item.kind === 'summaries' ? '📰' : '💬'}</ThemedText>
+                    <ThemedText>{item.kind === 'summaries' ? '📰' : item.kind === 'tutor' ? '📚' : '💬'}</ThemedText>
                   </View>
                   <View style={styles.flex}>
                     <ThemedText type="smallBold" numberOfLines={1}>

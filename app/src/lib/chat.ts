@@ -49,7 +49,7 @@ async function errorMessage(error: unknown, fallback: string): Promise<{ message
 }
 
 /** A chat conversation; "summaries" holds the daily and weekly briefings. */
-export type Conversation = { id: string; title: string; kind: 'chat' | 'summaries'; updated_at: string };
+export type Conversation = { id: string; title: string; kind: 'chat' | 'summaries' | 'tutor'; updated_at: string };
 const CONVERSATION_FIELDS = 'id, title, kind, updated_at';
 
 /** This person's conversations, most recently used first (RLS returns only their own). */
@@ -116,7 +116,9 @@ export async function streamChat(
   image: ChatImage | undefined,
   handlers: { onText: (textSoFar: string) => void; onStatus: (status: string) => void },
   conversationId: string | null,
-): Promise<{ reply: ChatMessage; conversation: { id: string; title: string } | null }> {
+  /** For a new conversation: 'tutor' starts a tutor chat. */
+  mode: 'chat' | 'tutor' = 'chat',
+): Promise<{ reply: ChatMessage; conversation: Pick<Conversation, 'id' | 'title' | 'kind'> | null }> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Please sign in again.');
 
@@ -134,7 +136,7 @@ export async function streamChat(
         message,
         stream: true,
         ...(image ? { image } : {}),
-        ...(conversationId ? { conversation_id: conversationId } : { new_conversation: true }),
+        ...(conversationId ? { conversation_id: conversationId } : { new_conversation: true, mode }),
       }),
     });
   } catch {

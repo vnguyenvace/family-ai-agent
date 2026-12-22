@@ -1,12 +1,14 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { Link, useFocusEffect } from 'expo-router';
+import { Link, router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskBar } from '@/components/ask-bar';
 import { EventRow } from '@/components/event-row';
+import { MorningCard } from '@/components/morning-card';
 import { Button } from '@/components/form';
+import { TodoChecklist } from '@/components/todo-checklist';
 import { TodayStrip } from '@/components/today-strip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -14,18 +16,20 @@ import { Readable, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { syncCalendars } from '@/lib/calendar-sync';
 import { groupByDay } from '@/lib/day-groups';
+import { addDays, localDate } from '@/lib/month-grid';
 import { loadOccurrences, type Person, type Row } from '@/lib/occurrences';
 import { useSession } from '@/lib/session';
 import { suggestionsFor } from '@/lib/suggestions';
 import { supabase } from '@/lib/supabase';
+import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow, type TodoItem } from '@/lib/todos';
 
 type PendingEvent = { id: string; title: string; starts_at: string; all_day: boolean; people: Person[] };
 
 const DAYS = 7;
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-const longDateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-const greeting = (at: Date) => (at.getHours() < 12 ? 'Good morning' : at.getHours() < 18 ? 'Good afternoon' : 'Good evening');
+/** Makes each "Plan my day" a new question in Chat. */
+const questionId = () => String(Date.now());
 const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
@@ -40,7 +44,9 @@ export default function TodayScreen() {
   const [waiting, setWaiting] = useState<PendingEvent[]>([]); // events children added, for a parent to OK
   const [refreshing, setRefreshing] = useState(false);
   const [loadedAt, setLoadedAt] = useState(() => new Date());
-  const [names, setNames] = useState<string[]>([]); // helps dictation spell the family's names
+  const [people, setPeople] = useState<Person[]>([]);
+  const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [homework, setHomework] = useState<HomeworkRow[]>([]);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -49,7 +55,9 @@ export default function TodayScreen() {
     const from = new Date(now);
     from.setHours(0, 0, 0, 0);
     const to = new Date(from.getTime() + DAYS * 24 * 60 * 60 * 1000);
-    const [{ rows, people }, { data: pending }] = await Promise.all([
+    // To-dos still open, or ticked off today; homework due by tomorrow, or ticked off today.
+    const tomorrow = addDays(localDate(now, deviceTimeZone), 1);
+    const [{ rows, people }, { data: pending }, { data: taskRows }, { data: homeworkRows }] = await Promise.all([
       loadOccurrences(from, to),
       isParent
         ? supabase
@@ -58,6 +66,14 @@ export default function TodayScreen() {
             .eq('status', 'pending')
             .order('starts_at')
         : Promise.resolve({ data: [] }),
+      supabase
+        .from('tasks')
+        .select('id, title, due_at, status, owner_id, updated_at')
+        .or(`status.eq.open,updated_at.gte.${from.toISOString()}`),
+      supabase
+        .from('homework')
+        .select('id, subject, description, due_date, status, member_id, updated_at')
+        .or(`and(status.neq.done,due_date.lte.${tomorrow}),updated_at.gte.${from.toISOString()}`),
     ]);
     const person = (id: string) => people.find((p) => p.id === id);
     setWaiting(
@@ -67,7 +83,9 @@ export default function TodayScreen() {
       })),
     );
     setEvents(rows);
-    setNames(people.map((p) => p.nickname));
+    setPeople(people);
+    setTasks(taskRows ?? []);
+    setHomework(homeworkRows ?? []);
     setLoadedAt(now);
     setRefreshing(false);
   }, [isParent]);
@@ -105,6 +123,59 @@ export default function TodayScreen() {
   const comingUp = sections.slice(1);
   const later = comingUp.find((d) => d.data.length)?.data[0] ?? null;
   const pendingLabel = isParent ? 'needs your OK (above)' : 'waiting for a parent';
+  const names = useMemo(() => people.map((p) => p.nickname), [people]);
+  const todos = useMemo(
+    () => buildTodoList(tasks, homework, people, loadedAt, deviceTimeZone),
+    [tasks, homework, people, loadedAt],
+  );
+
+  /** Tick off (or un-tick) a to-do or homework; shown at once, undone if saving fails. */
+  async function toggle(item: TodoItem) {
+    const stamp = new Date().toISOString();
+    const flip = <T extends { id: string; status: string; updated_at: string }>(list: T[], status: string) =>
+      list.map((x) => (x.id === item.id ? { ...x, status, updated_at: stamp } : x));
+    const before = { tasks, homework };
+    let error;
+    if (item.kind === 'task') {
+      const status = item.done ? 'open' : 'done';
+      setTasks((t) => flip(t, status));
+      ({ error } = await supabase.from('tasks').update({ status }).eq('id', item.id));
+    } else {
+      const status = item.done ? 'todo' : 'done';
+      setHomework((h) => flip(h, status));
+      ({ error } = await supabase.from('homework').update({ status }).eq('id', item.id));
+    }
+    if (error) {
+      setTasks(before.tasks);
+      setHomework(before.homework);
+      Alert.alert("Couldn't save that", error.message);
+    }
+  }
+
+  /** A quick to-do for the person adding it, due today. */
+  async function addTodo(title: string) {
+    if (!member) return false;
+    const { data, error } = await supabase
+      .from('tasks')
+      .insert({ household_id: member.household_id, owner_id: member.id, title, due_at: endOfToday(new Date()) })
+      .select('id, title, due_at, status, owner_id, updated_at')
+      .single();
+    if (error || !data) {
+      Alert.alert("Couldn't add it", error?.message ?? 'Please try again.');
+      return false;
+    }
+    setTasks((t) => [...t, data]);
+    return true;
+  }
+
+  /** Ask the assistant to fit the day's to-dos and homework around the calendar. */
+  function planDay(evening: boolean) {
+    const day = evening ? 'tomorrow' : 'today';
+    const ask = isParent
+      ? `Plan my day for ${day}: look at the family calendar, my to-dos and the children's homework, find the free gaps, and suggest a time for each one. Propose them as calendar events for me to confirm.`
+      : `Help me plan ${day}: look at my events and homework and suggest times for my homework before bedtime. Propose them as events for a parent to approve.`;
+    router.navigate({ pathname: '/chat', params: { ask, t: questionId(), voice: '0' } });
+  }
 
   return (
     <ThemedView style={styles.flex}>
@@ -119,12 +190,12 @@ export default function TodayScreen() {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
             ListHeaderComponent={
               <View style={styles.header}>
-                <View>
-                  <ThemedText type="subtitle">
-                    {greeting(loadedAt)}, {member?.nickname}
-                  </ThemedText>
-                  <ThemedText themeColor="textSecondary">{longDateFmt.format(loadedAt)}</ThemedText>
-                </View>
+                <MorningCard
+                  name={member?.nickname}
+                  now={loadedAt}
+                  summary={summaryLine(todayEvents.length, todos, member?.id, isParent)}
+                  onPlan={planDay}
+                />
 
                 <View style={styles.sectionHead}>
                   <ThemedText type="smallBold" style={{ color: theme.today }}>
@@ -137,6 +208,8 @@ export default function TodayScreen() {
                   )}
                 </View>
                 <TodayStrip events={todayEvents} later={later} pendingLabel={pendingLabel} />
+
+                <TodoChecklist items={todos} meId={member?.id} isParent={isParent} onToggle={toggle} onAdd={addTodo} />
 
                 {waiting.length > 0 && (
                   <View style={styles.waiting}>

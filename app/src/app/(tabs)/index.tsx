@@ -9,6 +9,7 @@ import { useEventActions } from '@/components/event-actions';
 import { EventRequest, type EventRequestBody } from '@/components/event-request';
 import { EventRow } from '@/components/event-row';
 import { HelperTiles } from '@/components/helper-tiles';
+import { HomeZoneCard } from '@/components/home-zone-card';
 import { LaterList } from '@/components/later-list';
 import { MorningCard } from '@/components/morning-card';
 import { Button } from '@/components/form';
@@ -302,6 +303,7 @@ export default function TodayScreen() {
                   summary={summaryLine(todayEvents.length, todos, member?.id, isParent)}
                   onPlan={isHelper ? undefined : planDay}
                 />
+                {isParent && <HomeZoneCard onChanged={load} />}
 
                 <View style={styles.sectionHead}>
                   <ThemedText type="smallBold" style={{ color: theme.today }}>

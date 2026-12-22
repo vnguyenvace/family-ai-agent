@@ -149,6 +149,8 @@ export type AgentContext = {
   /** Parents' nicknames, so the agent can say "ask Dad" when talking with a child. */
   parents: string[];
   timezone: string;
+  /** The family's home time zone, when this person is somewhere else right now. */
+  homeTimezone?: string;
   now: Date;
   events: ContextEvent[];
   homework: ContextHomework[];
@@ -176,6 +178,12 @@ export function buildContextNote(ctx: AgentContext): string {
   const time = new Intl.DateTimeFormat("en-GB", { timeZone: ctx.timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .format(ctx.now);
   lines.push(`Today: ${today}, ${time} (${ctx.timezone})`);
+  if (ctx.homeTimezone && ctx.homeTimezone !== ctx.timezone) {
+    lines.push(
+      `${ctx.nickname} is away from home right now. Times here are in ${ctx.timezone}, where they are. ` +
+        `The family's home time zone is ${ctx.homeTimezone}: repeating events follow home time, so give a repeating event's time as its home time.`,
+    );
+  }
 
   lines.push("", "Events in the next 48 hours:");
   if (ctx.events.length === 0) lines.push("- none");

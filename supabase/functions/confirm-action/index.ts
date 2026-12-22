@@ -76,17 +76,18 @@ export default {
     if (status === "confirmed" && action.kind === "create_event" && action.payload?.child) {
       try {
         const [{ data: parents }, { data: hh }] = await Promise.all([
-          admin.from("family_members").select("id").eq("household_id", me.household_id).eq("role", "parent")
+          admin.from("family_members").select("id, timezone").eq("household_id", me.household_id).eq("role", "parent")
             .not("auth_user_id", "is", null),
           admin.from("households").select("timezone").eq("id", me.household_id).single(),
         ]);
-        const when = fmtSpan(new Date(action.payload.starts_at), null, hh?.timezone ?? "UTC");
-        await deliver(admin, me.household_id, (parents ?? []).map((p: { id: string }) => ({
+        // Each parent sees the time where they are.
+        const when = (tz: string | null) => fmtSpan(new Date(action.payload.starts_at), null, tz ?? hh?.timezone ?? "UTC");
+        await deliver(admin, me.household_id, (parents ?? []).map((p: { id: string; timezone: string | null }) => ({
           member_id: p.id,
           kind: "approval" as const,
           ref: action.id,
           title: `${me.nickname} added an event`,
-          body: `“${action.payload.title}” – ${when}. Tap to approve it.`,
+          body: `“${action.payload.title}” – ${when(p.timezone)}. Tap to approve it.`,
           url: "/",
         })));
       } catch (e) {

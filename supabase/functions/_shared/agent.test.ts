@@ -96,3 +96,12 @@ Deno.test("plain text for older app versions drops the bold marks", () => {
   assertEquals(plainText("Swimming is at **4pm** at the **pool**.\n- Towel"), "Swimming is at 4pm at the pool.\n- Towel");
   assertEquals(plainText("A stray ** mark"), "A stray  mark");
 });
+
+Deno.test("buildContextNote: away from home uses local time and says repeats follow home time", () => {
+  const base = { nickname: "Dad", role: "parent" as const, parents: ["Dad"], now: new Date("2026-12-22T16:00:00Z"), events: [], homework: [], tasks: [] };
+  const away = buildContextNote({ ...base, timezone: "America/Los_Angeles", homeTimezone: "Asia/Bangkok" });
+  assertStringIncludes(away, "Today: Tuesday, 22 December 2026, 08:00 (America/Los_Angeles)");
+  assertStringIncludes(away, "home time zone is Asia/Bangkok");
+  const home = buildContextNote({ ...base, timezone: "Asia/Bangkok", homeTimezone: "Asia/Bangkok" });
+  assertEquals(home.includes("away from home"), false);
+});

@@ -30,7 +30,10 @@ export type ToolLog = { tool: string; input: unknown; ok: boolean; error?: strin
 export type ToolContext = {
   db: Db;
   me: Me;
+  /** Where this person is now: their phone's time zone. */
   timezone: string;
+  /** The family's home time zone. Repeating events follow it ("every Monday 9am" at home). */
+  homeTimezone?: string;
   members: MemberRef[]; // everyone this person can see (a child sees only themself)
   proposals: Proposal[];
   log: ToolLog[];
@@ -355,12 +358,14 @@ export function buildTools(ctx: ToolContext) {
         }).optional(),
       }),
       run: (i) => {
-        const start = localToUtc(i.start, ctx.timezone);
-        const end = i.end ? localToUtc(i.end, ctx.timezone) : null;
-        if (end && end <= start) throw new ToolError("end must be after start");
-        requireNotPast(start, ctx, "The start");
         const repeatDays = i.repeat?.days?.length ? isoDays(i.repeat.days) : null;
         const monthDay = i.repeat?.month_day ?? null;
+        // A repeating event keeps its clock time at home, wherever the person asking is.
+        const zone = repeatDays || monthDay ? (ctx.homeTimezone ?? ctx.timezone) : ctx.timezone;
+        const start = localToUtc(i.start, zone);
+        const end = i.end ? localToUtc(i.end, zone) : null;
+        if (end && end <= start) throw new ToolError("end must be after start");
+        requireNotPast(start, ctx, "The start");
         if (monthDay !== null && (!Number.isInteger(monthDay) || monthDay < 1 || monthDay > 31)) throw new ToolError("month_day must be a whole number from 1 to 31");
         if (monthDay !== null && repeatDays) throw new ToolError("Repeat weekly (days) or monthly (month_day), not both");
         const everyWeeks = i.repeat?.every_weeks ?? 1;
@@ -397,7 +402,8 @@ export function buildTools(ctx: ToolContext) {
             member_ids: members.map((m) => m.id),
           },
           summary: [
-            `Add “${i.title}” – ${fmtSpan(start, end, ctx.timezone, i.all_day)}`,
+            `Add “${i.title}” – ${fmtSpan(start, end, zone, i.all_day)}`,
+            zone !== ctx.timezone ? "(home time)" : null,
             i.location ? `at ${i.location}` : null,
             members.length ? `for ${members.map((m) => m.nickname).join(", ")}` : "for the whole family",
             repeat ? `, ${repeat}` : null,
@@ -429,8 +435,11 @@ export function buildTools(ctx: ToolContext) {
         const ev = await loadEvent(ctx, i.event_id);
         const oldStart = new Date(ev.starts_at);
         const duration = ev.ends_at ? Date.parse(ev.ends_at) - oldStart.getTime() : null;
-        const newStart = i.start ? localToUtc(i.start, ctx.timezone) : null;
-        const newEnd = i.end ? localToUtc(i.end, ctx.timezone) : null;
+        // Changing every occurrence of a repeating event: its times are home times.
+        const repeats = !!(ev.repeat_days || ev.repeat_month_day);
+        const zone = repeats && !i.occurrence_date ? (ctx.homeTimezone ?? ctx.timezone) : ctx.timezone;
+        const newStart = i.start ? localToUtc(i.start, zone) : null;
+        const newEnd = i.end ? localToUtc(i.end, zone) : null;
         if (newStart) requireNotPast(newStart, ctx, "The new start");
 
         if (i.occurrence_date) {
@@ -475,7 +484,7 @@ export function buildTools(ctx: ToolContext) {
           if (end && end <= start) throw new ToolError("end must be after start");
           fields.starts_at = start.toISOString();
           fields.ends_at = end?.toISOString() ?? null;
-          changes.push(ev.repeat_days || ev.repeat_month_day ? `time → ${fmtSpan(start, end, ctx.timezone).split(", ")[1] ?? fmtSpan(start, end, ctx.timezone)} (every occurrence)` : `→ ${fmtSpan(start, end, ctx.timezone)}`);
+          changes.push(repeats ? `time → ${fmtSpan(start, end, zone).split(", ")[1] ?? fmtSpan(start, end, zone)} (every occurrence${zone !== ctx.timezone ? ", home time" : ""})` : `→ ${fmtSpan(start, end, zone)}`);
         }
         if (i.location) {
           fields.location_label = i.location;

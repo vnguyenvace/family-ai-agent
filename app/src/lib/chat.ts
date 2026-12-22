@@ -1,6 +1,7 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { fetch as streamingFetch } from 'expo/fetch';
 
+import { currentTimeZone } from '@/lib/time-zone';
 import { supabase } from './supabase';
 
 export type ActionStatus = 'pending' | 'confirmed' | 'cancelled' | 'failed';
@@ -100,7 +101,7 @@ export type ChatImage = { media_type: 'image/jpeg'; data: string };
 
 export async function sendChat(message: string, image?: ChatImage): Promise<ChatMessage> {
   const { data, error } = await supabase.functions.invoke<{ reply: Row; actions: ProposedAction[] }>('chat', {
-    body: image ? { message, image } : { message },
+    body: { message, timezone: currentTimeZone(), ...(image ? { image } : {}) },
   });
   if (error) throw new Error((await errorMessage(error, 'Something went wrong. Please try again.')).message);
   return toChatMessage(data!.reply, data!.actions ?? []);
@@ -135,6 +136,7 @@ export async function streamChat(
       body: JSON.stringify({
         message,
         stream: true,
+        timezone: currentTimeZone(),
         ...(image ? { image } : {}),
         ...(conversationId ? { conversation_id: conversationId } : { new_conversation: true, mode }),
       }),

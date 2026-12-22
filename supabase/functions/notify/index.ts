@@ -6,7 +6,7 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { withSupabase } from "@supabase/server";
 
-import { type NHomework, type NMember, type NOccurrence, planNotifications, pushBody, sentKey } from "../_shared/notify-plan.ts";
+import { type NHomework, type NMember, type NOccurrence, type Notice, planNotifications, pushBody, sentKey, type SummaryJob } from "../_shared/notify-plan.ts";
 import { deliver } from "../_shared/push.ts";
 import { writeSummary } from "../_shared/summary.ts";
 import { addStep, newTally, recordUsage } from "../_shared/usage.ts";
@@ -63,19 +63,19 @@ async function runHousehold(
   dryRun: boolean,
   report: { sent: unknown[]; summaries: unknown[]; errors: string[] },
 ) {
-  const tz = hh.timezone;
-  const today = localDate(now, tz);
-  const weekEnd = addDays(today, 7);
+  // The window is wide enough for anyone in the family, wherever they are (time zones differ by up to a day).
+  const homeToday = localDate(now, hh.timezone);
+  const windowEnd = addDays(homeToday, 9);
 
   const [{ data: members }, { data: occ }, { data: homework }, { data: sentRows }] = await Promise.all([
-    admin.from("family_members").select("id, nickname, role").eq("household_id", hh.id).not("auth_user_id", "is", null),
+    admin.from("family_members").select("id, nickname, role, timezone").eq("household_id", hh.id).not("auth_user_id", "is", null),
     admin.rpc("household_occurrences", {
       p_household: hh.id,
       p_from: new Date(now.getTime() - 3600_000).toISOString(),
-      p_to: localToUtc(addDays(weekEnd, 1), tz).toISOString(),
+      p_to: localToUtc(windowEnd, hh.timezone).toISOString(),
     }),
     admin.from("homework").select("member_id, subject, description, due_date, status")
-      .eq("household_id", hh.id).neq("status", "done").lte("due_date", weekEnd),
+      .eq("household_id", hh.id).neq("status", "done").lte("due_date", windowEnd),
     admin.from("notification_log").select("member_id, kind, ref")
       .eq("household_id", hh.id).gte("created_at", new Date(now.getTime() - 8 * 86400_000).toISOString()),
   ]);
@@ -90,20 +90,37 @@ async function runHousehold(
     member_ids: (links ?? []).filter((l: { event_id: string }) => l.event_id === o.event_id).map((l: { member_id: string }) => l.member_id),
   }));
 
-  const { notices, summaries } = planNotifications({
-    now,
-    timezone: tz,
-    briefingTime: hh.briefing_time,
-    eveningTime: hh.evening_time,
-    members: members as NMember[],
-    occurrences,
-    homework: (homework ?? []) as NHomework[],
-    alreadySent: new Set((sentRows ?? []).map((r: { member_id: string; kind: string; ref: string }) => sentKey(r.member_id, r.kind, r.ref))),
-  });
+  // Plan once per time zone the family is in, and keep what belongs to the people in it:
+  // each person hears at their own local times (briefing at 7am where they are).
+  const alreadySent = new Set<string>((sentRows ?? []).map((r: { member_id: string; kind: string; ref: string }) => sentKey(r.member_id, r.kind, r.ref)));
+  const zoneOf = (m: { timezone: string | null }) => m.timezone ?? hh.timezone;
+  const notices: Notice[] = [];
+  const summaries: (SummaryJob & { tz: string })[] = [];
+  for (const tz of new Set((members as { timezone: string | null }[]).map(zoneOf))) {
+    const here = new Set((members as (NMember & { timezone: string | null })[]).filter((m) => zoneOf(m) === tz).map((m) => m.id));
+    const plan = planNotifications({
+      now,
+      timezone: tz,
+      briefingTime: hh.briefing_time,
+      eveningTime: hh.evening_time,
+      members: members as NMember[],
+      occurrences,
+      homework: (homework ?? []) as NHomework[],
+      alreadySent,
+    });
+    notices.push(...plan.notices.filter((n) => here.has(n.member_id)));
+    for (const job of plan.summaries) {
+      const ids = job.parent_ids.filter((id) => here.has(id));
+      if (ids.length) summaries.push({ ...job, parent_ids: ids, tz });
+    }
+  }
 
   report.sent.push(...(await deliver(admin, hh.id, notices, { dryRun })));
 
   for (const job of summaries) {
+    const tz = job.tz;
+    const today = localDate(now, tz);
+    const weekEnd = addDays(today, 7);
     const todayEnd = localToUtc(addDays(today, 1), tz).getTime();
     const inPeriod = (iso: string) =>
       Date.parse(iso) >= now.getTime() - 3600_000 && Date.parse(iso) < (job.kind === "briefing" ? todayEnd : localToUtc(addDays(weekEnd, 1), tz).getTime());
@@ -120,7 +137,7 @@ async function runHousehold(
       now,
       members: members as NMember[],
       occurrences: occurrences.filter((o: { starts_at: string }) => inPeriod(o.starts_at)),
-      homework: ((homework ?? []) as NHomework[]).filter((h) => job.kind === "weekly" || h.due_date <= addDays(today, 1)),
+      homework: ((homework ?? []) as NHomework[]).filter((h) => h.due_date <= (job.kind === "weekly" ? weekEnd : addDays(today, 1))),
       tasks: tasks ?? [],
       meals: meals ?? [],
     });

@@ -38,6 +38,17 @@ const MAX_IMAGE_BASE64 = 6_500_000; // ~4.9 MB decoded, under Claude's 5 MB per-
 
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY from function secrets
 
+/** A real IANA time zone name like "America/Los_Angeles", or null. */
+function validTimeZone(tz: unknown): string | null {
+  if (typeof tz !== "string" || !tz || tz.length > 64) return null;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return tz;
+  } catch {
+    return null;
+  }
+}
+
 const error = (status: number, message: string) => Response.json({ error: message }, { status });
 
 export default {
@@ -65,7 +76,7 @@ export default {
     // households.calendar_sync_member_id is a second link between these tables.
     const { data: meRow, error: meError } = await db
       .from("family_members")
-      .select("id, household_id, nickname, role, households!family_members_household_id_fkey(timezone)")
+      .select("id, household_id, nickname, role, timezone, households!family_members_household_id_fkey(timezone)")
       .eq("auth_user_id", ctx.userClaims!.id)
       .maybeSingle();
     if (meError) {
@@ -77,7 +88,9 @@ export default {
     if (meRow.role === "helper") return error(403, "The assistant is for family members. Your to-dos are on the Today tab.");
     const me: Me = { id: meRow.id, household_id: meRow.household_id, nickname: meRow.nickname, role: meRow.role };
     // deno-lint-ignore no-explicit-any
-    const timezone: string = (meRow.households as any)?.timezone ?? "UTC";
+    const homeTimezone: string = (meRow.households as any)?.timezone ?? "UTC";
+    // Where this person is: the zone their phone sends now, else the last one it reported, else home.
+    const timezone = validTimeZone(body?.timezone) ?? validTimeZone(meRow.timezone) ?? homeTimezone;
 
     // Rate limit per person.
     const since = new Date(Date.now() - RATE_LIMIT.windowMinutes * 60 * 1000).toISOString();
@@ -168,6 +181,7 @@ export default {
       role: me.role,
       parents,
       timezone,
+      homeTimezone,
       now,
       // deno-lint-ignore no-explicit-any
       events: (occurrences.data ?? []).map((o: any): ContextEvent => ({
@@ -197,7 +211,7 @@ export default {
       return error(500, "Could not save your message");
     }
 
-    const toolCtx: ToolContext = { db, me, timezone, members: memberList, proposals: [], log: [] };
+    const toolCtx: ToolContext = { db, me, timezone, homeTimezone, members: memberList, proposals: [], log: [] };
     const rows = ((history.data ?? []) as StoredMessage[]).reverse();
 
     /** Run the agent, streaming text to `onText`, then save the reply and its proposals. */

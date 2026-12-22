@@ -51,6 +51,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"conversations": {
+                  Row: {
+                    "created_at": string,"household_id": string,"id": string,"kind": string,"member_id": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"household_id": string,"id"?: string,"kind"?: string,"member_id": string,"title"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"household_id"?: string,"id"?: string,"kind"?: string,"member_id"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "conversations_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"event_members": {
                   Row: {
                     "event_id": string,"member_id": string
@@ -249,17 +275,23 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "content": NonNullable<Json>,"created_at": string,"household_id": string,"id": string,"member_id": string,"role": Database["public"]['Enums']["message_role"]
+                    "content": NonNullable<Json>,"conversation_id": string | null,"created_at": string,"household_id": string,"id": string,"member_id": string,"role": Database["public"]['Enums']["message_role"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "content": NonNullable<Json>,"created_at"?: string,"household_id": string,"id"?: string,"member_id": string,"role": Database["public"]['Enums']["message_role"]
+                    "content": NonNullable<Json>,"conversation_id"?: string | null,"created_at"?: string,"household_id": string,"id"?: string,"member_id": string,"role": Database["public"]['Enums']["message_role"]
                   }
                   Update: {
-                    "content"?: NonNullable<Json>,"created_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"role"?: Database["public"]['Enums']["message_role"]
+                    "content"?: NonNullable<Json>,"conversation_id"?: string | null,"created_at"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"role"?: Database["public"]['Enums']["message_role"]
                   }
                   Relationships: [
                     {
+      foreignKeyName: "messages_conversation_id_fkey"
+      columns: ["conversation_id"]
+isOneToOne: false
+      referencedRelation: "conversations"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "messages_household_id_fkey"
       columns: ["household_id"]
 isOneToOne: false

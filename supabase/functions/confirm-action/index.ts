@@ -36,7 +36,7 @@ export default {
     // RLS: only the person the action was proposed to can see it.
     const { data: action } = await db
       .from("pending_actions")
-      .select("id, kind, payload, summary, status, created_at")
+      .select("id, kind, payload, summary, status, created_at, message_id")
       .eq("id", actionId)
       .maybeSingle();
     if (!action) return error(404, "That change was not found");
@@ -100,10 +100,20 @@ export default {
       ? `Cancelled: ${action.summary}`
       : `Couldn't do that: ${action.summary}. ${failure}`;
 
-    // Shown in the chat, and part of the history the agent reads next turn.
+    // Shown in the chat, and part of the history the agent reads next turn: in the
+    // conversation where the change was suggested.
+    const { data: origin } = action.message_id
+      ? await admin.from("messages").select("conversation_id").eq("id", action.message_id).maybeSingle()
+      : { data: null };
     const { data: message } = await admin
       .from("messages")
-      .insert({ household_id: me.household_id, member_id: me.id, role: "assistant", content: [{ type: "text", text: note, source: "app" }] })
+      .insert({
+        household_id: me.household_id,
+        member_id: me.id,
+        conversation_id: origin?.conversation_id ?? null,
+        role: "assistant",
+        content: [{ type: "text", text: note, source: "app" }],
+      })
       .select("id, role, content, created_at")
       .single();
 

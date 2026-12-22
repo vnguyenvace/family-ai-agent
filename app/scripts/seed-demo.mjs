@@ -147,10 +147,20 @@ must(await admin.from('meals').insert(dishes.map((dish, i) => ({ household_id: h
 // ---------------------------------------------------------------------------
 // Chat history
 // ---------------------------------------------------------------------------
-async function say(who, role, text, minsAgo, extra = {}) {
-  return must(await admin.from('messages').insert({
-    household_id: hh, member_id: m[who], role, content: [{ type: 'text', text, ...extra }], created_at: minutesAgo(minsAgo),
+// Each person's chats are separate conversations; say() adds to the one last started.
+const current = {};
+async function startChat(who, title, minsAgo, kind = 'chat') {
+  current[who] = must(await admin.from('conversations').insert({
+    household_id: hh, member_id: m[who], title, kind, created_at: minutesAgo(minsAgo), updated_at: minutesAgo(minsAgo),
+  }).select('id').single(), 'conversation').id;
+}
+async function say(who, role, text, minsAgo, extra = {}, suggestions = null) {
+  const content = [{ type: 'text', text, ...extra }, ...(suggestions ? [{ type: 'suggestions', items: suggestions }] : [])];
+  const id = must(await admin.from('messages').insert({
+    household_id: hh, member_id: m[who], conversation_id: current[who], role, content, created_at: minutesAgo(minsAgo),
   }).select('id').single(), 'message').id;
+  await admin.from('conversations').update({ updated_at: minutesAgo(minsAgo) }).eq('id', current[who]);
+  return id;
 }
 async function card(who, messageId, kind, summary, status, minsAgo) {
   must(await admin.from('pending_actions').insert({
@@ -161,11 +171,13 @@ async function card(who, messageId, kind, summary, status, minsAgo) {
 const fmt = (n) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' })
   .format(new Date(`${day(n)}T12:00:00Z`));
 
+await startChat('Dad', "What's on this week?", 300);
 await say('Dad', 'user', "What's on this week?", 300);
 await say('Dad', 'assistant',
   `Busy week! Highlights:\n- Lily: swimming Tue and Thu, piano Mon, Emma's party Sun\n- Max: football training Wed and his match Sat 9am\n- You're on swimming pickup at 6pm on Tuesdays and Thursdays\n- Mum has the parent–teacher meeting Wed 3:30pm\n\nOne clash to watch: Max's training ends at 5:30pm on Wednesday, while Mum's meeting runs until 4pm. Someone needs to drop him off by 4:30pm.`,
   299);
 
+await startChat('Dad', "📷 Lily's school newsletter", 240);
 await say('Dad', 'user', "📷 Photo\nLily's school newsletter", 240);
 const news = await say('Dad', 'assistant',
   `I found 3 things in Lily's newsletter. Tap Confirm to add each one:\n- Swimming carnival, 9am–2pm at the Aquatic Centre\n- School concert for Lily and Max\n- Excursion form and $15, due ${fmt(4)}`,
@@ -175,6 +187,7 @@ await card('Dad', news, 'create_event', `Add “School concert” – ${fmt(Math
 await card('Dad', news, 'add_task', `Add task “Sign excursion form and pay $15” for Mum, due ${fmt(4)}`, 'confirmed', 238);
 await say('Dad', 'assistant', `Done: Add “Swimming carnival” for Lily`, 237, { source: 'app' });
 
+await startChat('Dad', 'Swimming at 4pm this Thursday', 120);
 await say('Dad', 'user', 'Swimming is at 4pm this Thursday, just that once', 120);
 const moved = await say('Dad', 'assistant',
   `Got it. I've set Lily's swimming on ${fmt(thu)} to 4–5pm, just that once. Every other week stays at 5–6pm. Tap Confirm to change it.`,
@@ -182,21 +195,25 @@ const moved = await say('Dad', 'assistant',
 await card('Dad', moved, 'update_event', `Change “Swimming” on ${fmt(thu)} only: 17:00–18:00 → 16:00–17:00`, 'confirmed', 118);
 await say('Dad', 'assistant', `Done: Change “Swimming” on ${fmt(thu)} only`, 117, { source: 'app' });
 
+await startChat('Dad', 'Daily summaries', 60, 'summaries');
 await say('Dad', 'assistant',
   `Today\n\nA steady day: school drop-off at 7:45am, then Lily's piano at 4pm.\n- Max has 10 spelling words due tomorrow\n- Remember to buy swimming goggles for Lily before tomorrow\n- Dinner is spaghetti bolognese`,
   60);
 
+await startChat('Dad', 'Max sleepover at Jack’s', 10);
 await say('Dad', 'user', 'Max wants a sleepover at Jack’s on Friday – is that ok?', 10);
 const sleepover = await say('Dad', 'assistant',
-  `Max asked for that one himself. It's waiting for your approval: Sleepover at Jack's, ${fmt(next(5))} from 6pm. It doesn't clash with anything, and his dentist check-up is earlier that afternoon at 3:30pm.`,
-  9);
+  `Max asked for that one himself. It's waiting for your approval: **Sleepover at Jack's, ${fmt(next(5))} from 6pm**.\n- No clashes\n- His dentist check-up is earlier that afternoon at **3:30pm**`,
+  9, {}, ['Remind Max to pack', "What else is on Friday?"]);
 await card('Dad', sleepover, 'review_event', `Approve “Sleepover at Jack’s” (${fmt(next(5))}, 18:00)`, 'pending', 9);
 
 // Lily's own chat: homework help, kid-friendly.
+await startChat('Lily', 'Fractions homework', 90);
 await say('Lily', 'user', 'Can you help me with my fractions homework?', 90);
 await say('Lily', 'assistant',
   `Of course! 🎉 Your maths is pages 40–45, due ${fmt(2)}. Let's start with page 40. What's the first question? I'll give you a hint, not the answer.`,
   89);
+await startChat('Lily', 'What to bring to swimming', 30);
 await say('Lily', 'user', 'What do I need for swimming on Thursday?', 30);
 await say('Lily', 'assistant',
   `This Thursday swimming is at 4pm (an hour earlier than usual) at the pool. Pack your towel, cap and goggles. Dad is getting you new goggles! 🏊‍♀️`,

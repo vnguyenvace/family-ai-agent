@@ -1,0 +1,101 @@
+// The "family helpers": one-tap starts for common family jobs. Each one opens Chat
+// with a ready-made request (or the camera, for a notice), using what nBOT can already do.
+// Pure data (no React Native imports).
+
+export type Helper = {
+  id: string;
+  emoji: string;
+  title: string;
+  subtitle: string;
+  /** Sent to the assistant straight away. */
+  ask?: string;
+  /** Opens the photo picker; this text goes in the message box to send with the photo. */
+  photo?: string;
+};
+
+const PARENT: Helper[] = [
+  {
+    id: 'snap',
+    emoji: '📸',
+    title: 'Snap a notice',
+    subtitle: 'School letter to calendar',
+    photo: 'Add the dates from this notice to our calendar.',
+  },
+  {
+    id: 'plan',
+    emoji: '✨',
+    title: 'Plan my day',
+    subtitle: 'Fit to-dos into free time',
+    ask: "Plan my day for today: look at the family calendar, my to-dos and the children's homework, find the free gaps, and suggest a time for each one. Propose them as calendar events for me to confirm.",
+  },
+  {
+    id: 'dinner',
+    emoji: '🍝',
+    title: "What's for dinner?",
+    subtitle: 'Meals and shopping list',
+    ask: 'Suggest dinners for the next three days that fit our schedule, with quick ones on busy evenings. Once I pick, put them on the meal plan and add anything I need to buy as to-dos.',
+  },
+  {
+    id: 'party',
+    emoji: '🎂',
+    title: 'Plan a party',
+    subtitle: 'Date, invites, shopping',
+    ask: "Help me plan a party. First ask me who it's for, the date and roughly how many guests. Then suggest a simple plan and propose the event plus to-dos for invitations and shopping.",
+  },
+  {
+    id: 'school',
+    emoji: '✉️',
+    title: 'Write to school',
+    subtitle: 'Absence notes and emails',
+    ask: "Help me write a short note to my child's school. Ask me which child and what it's about (an absence, a late pick-up or a question for the teacher), then draft it for me to copy.",
+  },
+  {
+    id: 'week',
+    emoji: '📅',
+    title: 'My week',
+    subtitle: 'Clashes and things to prepare',
+    ask: "What's on this week? Point out anything that clashes or needs preparing.",
+  },
+];
+
+const CHILD: Helper[] = [
+  {
+    id: 'homework',
+    emoji: '📚',
+    title: 'Homework help',
+    subtitle: 'Step by step',
+    ask: "Can you help me with my homework? Ask me what the question is, then help me work it out step by step without giving me the answer.",
+  },
+  {
+    id: 'snap',
+    emoji: '📸',
+    title: 'Snap my homework',
+    subtitle: 'Add it to my list',
+    photo: 'Add this homework to my list.',
+  },
+  {
+    id: 'plan',
+    emoji: '✨',
+    title: 'Plan my homework',
+    subtitle: 'Times that fit my day',
+    ask: 'Help me plan today: look at my events and homework and suggest times for my homework before bedtime. Propose them as events for a parent to approve.',
+  },
+  {
+    id: 'playdate',
+    emoji: '🧸',
+    title: 'Ask for a playdate',
+    subtitle: 'A parent says yes',
+    ask: "I'd like a playdate. Ask me who with, which day and where, then add it so a parent can say yes.",
+  },
+  {
+    id: 'week',
+    emoji: '📅',
+    title: 'My week',
+    subtitle: "What's coming up",
+    ask: "What's on for me this week?",
+  },
+];
+
+/** Helpers for this person; none for helpers (housekeepers), who don't use the assistant. */
+export const helpersFor = (role: string | undefined): Helper[] =>
+  role === 'parent' ? PARENT : role === 'child' ? CHILD : [];

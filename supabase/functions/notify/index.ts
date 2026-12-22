@@ -137,14 +137,23 @@ async function runHousehold(
       job.parent_ids.map((id) => ({ member_id: id, kind: job.kind, ref: job.ref, title, body: pushBody(text), url: "/chat" })),
       { dryRun },
     );
-    // The full text goes into each parent's chat, where they can ask follow-up questions.
+    // The full text goes into each parent's "Daily summaries" conversation, where they can ask follow-up questions.
     for (const s of sent) {
+      let { data: conv } = await admin.from("conversations").select("id")
+        .eq("member_id", s.member_id).eq("kind", "summaries").maybeSingle();
+      if (!conv) {
+        ({ data: conv } = await admin.from("conversations")
+          .insert({ household_id: hh.id, member_id: s.member_id, kind: "summaries", title: "Daily summaries" })
+          .select("id").single());
+      }
       await admin.from("messages").insert({
         household_id: hh.id,
         member_id: s.member_id,
+        conversation_id: conv?.id ?? null,
         role: "assistant",
         content: [{ type: "text", text: `${title}\n\n${text}` }],
       });
+      if (conv) await admin.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conv.id);
     }
     report.sent.push(...sent);
     report.summaries.push({ kind: job.kind, parents: sent.map((s) => s.member_id), text });

@@ -44,7 +44,36 @@ Photos:
 - Use dates and times exactly as printed. If a year is missing, use the next time that date comes round. If the photo doesn't say which child it is for and there is more than one child, ask before proposing.
 - Then sum up in a sentence or two what you found, and say if part of the photo was unreadable.
 
-This is a phone chat: keep replies short, use plain text, and use a short list only when it really helps. No headings or tables.`;
+This is a phone chat: keep replies short. You may use **bold** for the key time, name or answer, and a short "- " list when it really helps; nothing else (no headings, tables or links).
+
+Follow-ups: when there are obvious next steps, end your reply with one last line in exactly this form, with up to three short options (under 6 words each) written as the person would say them:
+[[next: Add a packing list | Remind me on Friday]]
+Leave it out when there is no clear next step, and never use it when you have just asked the person a question.`;
+
+/** A new conversation's title: its first message, shortened. */
+export function conversationTitle(message: string, hasImage: boolean): string {
+  const first = message.split("\n")[0].trim().replace(/\s+/g, " ");
+  const text = first.length > 42 ? `${first.slice(0, 40).trimEnd()}…` : first;
+  if (hasImage) return text ? `📷 ${text}` : "📷 Photo";
+  return text || "New chat";
+}
+
+const NEXT_LINE = /\n?\[\[next:([^\]]*)\]\]\s*$/i;
+
+/**
+ * Split the follow-up line off a reply: the text the person reads, and up to three
+ * suggestions shown as tappable chips.
+ */
+export function splitSuggestions(reply: string): { text: string; suggestions: string[] } {
+  const m = reply.match(NEXT_LINE);
+  if (!m) return { text: reply.trim(), suggestions: [] };
+  const suggestions = m[1]
+    .split("|")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && s.length <= 60)
+    .slice(0, 3);
+  return { text: reply.slice(0, m.index).trim(), suggestions };
+}
 
 /** `source: "app"` marks notes the app wrote (e.g. after Confirm), not the agent. */
 export type TextBlock = { type: "text"; text: string; source?: "app" };

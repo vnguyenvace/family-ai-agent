@@ -23,6 +23,8 @@ export type ChatMessage = {
   created_at: string;
   pending?: boolean;
   actions: ProposedAction[];
+  /** Follow-ups the assistant suggests, shown as tappable chips under its newest reply. */
+  suggestions?: string[];
 };
 
 type Row = { id: string; role: 'user' | 'assistant'; content: unknown; created_at: string };
@@ -34,7 +36,8 @@ function toChatMessage(row: Row, actions: ProposedAction[] = []): ChatMessage {
     .filter((b): b is { type: 'text'; text: string } => b?.type === 'text' && typeof b.text === 'string')
     .map((b) => b.text)
     .join('');
-  return { id: row.id, role: row.role, text, created_at: row.created_at, actions };
+  const next = blocks.find((b): b is { type: 'suggestions'; items: string[] } => b?.type === 'suggestions' && Array.isArray(b.items));
+  return { id: row.id, role: row.role, text, created_at: row.created_at, actions, suggestions: next?.items };
 }
 
 async function errorMessage(error: unknown, fallback: string): Promise<{ message: string; body: any }> {
@@ -45,11 +48,40 @@ async function errorMessage(error: unknown, fallback: string): Promise<{ message
   return { message: 'Could not reach the assistant. Check your connection.', body: null };
 }
 
-/** Most recent messages, newest first (for an inverted list), with their proposals. RLS returns only the caller's own. */
-export async function loadChat(limit = 100): Promise<ChatMessage[]> {
+/** A chat conversation; "summaries" holds the daily and weekly briefings. */
+export type Conversation = { id: string; title: string; kind: 'chat' | 'summaries'; updated_at: string };
+const CONVERSATION_FIELDS = 'id, title, kind, updated_at';
+
+/** This person's conversations, most recently used first (RLS returns only their own). */
+export async function listConversations(): Promise<Conversation[]> {
+  const { data, error } = await supabase.from('conversations').select(CONVERSATION_FIELDS).order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as Conversation[];
+}
+
+/** The chat to open by default: the most recently used one (never the summaries). */
+export async function latestConversation(): Promise<Conversation | null> {
+  const { data } = await supabase
+    .from('conversations')
+    .select(CONVERSATION_FIELDS)
+    .eq('kind', 'chat')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as Conversation | null) ?? null;
+}
+
+export async function deleteConversation(id: string) {
+  const { error } = await supabase.from('conversations').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/** A conversation's most recent messages, newest first (for an inverted list), with their proposals. */
+export async function loadChat(conversationId: string, limit = 100): Promise<ChatMessage[]> {
   const { data, error } = await supabase
     .from('messages')
     .select('id, role, content, created_at')
+    .eq('conversation_id', conversationId)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
@@ -76,13 +108,15 @@ export async function sendChat(message: string, image?: ChatImage): Promise<Chat
 
 /**
  * Send a message and stream the reply: `onStatus` while the agent looks things up,
- * `onText` as the reply is written. Resolves with the saved reply and its cards.
+ * `onText` as the reply is written. Resolves with the saved reply and its cards, and
+ * the conversation it belongs to. `conversationId` null starts a new conversation.
  */
 export async function streamChat(
   message: string,
   image: ChatImage | undefined,
   handlers: { onText: (textSoFar: string) => void; onStatus: (status: string) => void },
-): Promise<ChatMessage> {
+  conversationId: string | null,
+): Promise<{ reply: ChatMessage; conversation: { id: string; title: string } | null }> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error('Please sign in again.');
 
@@ -96,7 +130,12 @@ export async function streamChat(
         'content-type': 'application/json',
         accept: 'text/event-stream',
       },
-      body: JSON.stringify(image ? { message, image, stream: true } : { message, stream: true }),
+      body: JSON.stringify({
+        message,
+        stream: true,
+        ...(image ? { image } : {}),
+        ...(conversationId ? { conversation_id: conversationId } : { new_conversation: true }),
+      }),
     });
   } catch {
     throw new Error('Could not reach the assistant. Check your connection.');
@@ -125,7 +164,9 @@ export async function streamChat(
         text += data.text;
         handlers.onText(text);
       } else if (event === 'error') throw new Error(data.error);
-      else if (event === 'done') return toChatMessage(data.reply, data.actions ?? []);
+      else if (event === 'done') {
+        return { reply: toChatMessage(data.reply, data.actions ?? []), conversation: data.conversation ?? null };
+      }
     }
   }
   throw new Error('The reply was cut off. Please try again.');

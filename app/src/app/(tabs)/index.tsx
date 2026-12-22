@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskBar } from '@/components/ask-bar';
 import { EventRow } from '@/components/event-row';
+import { HelperTiles } from '@/components/helper-tiles';
 import { MorningCard } from '@/components/morning-card';
 import { Button } from '@/components/form';
 import { TodoChecklist } from '@/components/todo-checklist';
@@ -19,6 +20,7 @@ import { groupByDay } from '@/lib/day-groups';
 import { addDays, localDate } from '@/lib/month-grid';
 import { loadOccurrences, type Person, type Row } from '@/lib/occurrences';
 import { useSession } from '@/lib/session';
+import { helpersFor, type Helper } from '@/lib/helpers';
 import { suggestionsFor } from '@/lib/suggestions';
 import { supabase } from '@/lib/supabase';
 import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow, type TodoItem } from '@/lib/todos';
@@ -170,6 +172,13 @@ export default function TodayScreen() {
     return true;
   }
 
+  /** A family helper tile opens Chat with its request (or the photo picker for a notice). */
+  function pickHelper(h: Helper) {
+    const params = h.photo ? { snap: h.photo, t: questionId() } : { ask: h.ask!, t: questionId(), voice: '0' };
+    router.navigate({ pathname: '/chat', params });
+  }
+  const helpers = helpersFor(member?.role);
+
   /** Ask the assistant to fit the day's to-dos and homework around the calendar. */
   function planDay(evening: boolean) {
     const day = evening ? 'tomorrow' : 'today';
@@ -219,6 +228,15 @@ export default function TodayScreen() {
                   assignees={isParent ? [...people.filter((p) => p.id === member?.id), ...people.filter((p) => p.id !== member?.id && p.role !== 'parent')] : []}
                   onAdd={addTodo}
                 />
+
+                {helpers.length > 0 && (
+                  <View style={styles.helpers}>
+                    <ThemedText type="smallBold" themeColor="textSecondary">
+                      NBOT CAN HELP
+                    </ThemedText>
+                    <HelperTiles helpers={helpers} onPick={pickHelper} />
+                  </View>
+                )}
 
                 {waiting.length > 0 && (
                   <View style={styles.waiting}>
@@ -290,6 +308,7 @@ const styles = StyleSheet.create({
   dayHeader: { paddingTop: Spacing.three, paddingBottom: Spacing.one, borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { paddingVertical: Spacing.two, paddingLeft: 72 },
   waiting: { gap: Spacing.two },
+  helpers: { gap: Spacing.two },
   card: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one, borderWidth: 1.5 },
   buttons: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
 });

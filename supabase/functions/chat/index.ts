@@ -15,7 +15,9 @@ import { withSupabase } from "@supabase/server";
 import {
   buildContextNote,
   type ContextEvent,
+  conversationTitle,
   extractReply,
+  splitSuggestions,
   MAX_MESSAGE_CHARS,
   type StoredMessage,
   SYSTEM_PROMPT,
@@ -86,13 +88,37 @@ export default {
       return error(429, "You're sending messages quickly. Try again in a few minutes.");
     }
 
+    // Which conversation: the one the app names, a new one, or (older app versions) the latest.
+    let conversation: { id: string; title: string } | null = null;
+    if (typeof body?.conversation_id === "string") {
+      const { data } = await admin.from("conversations").select("id, title")
+        .eq("id", body.conversation_id).eq("member_id", me.id).maybeSingle(); // incl. Daily summaries, to ask about them
+      if (!data) return error(404, "That conversation was not found. Start a new chat.");
+      conversation = data;
+    } else if (body?.new_conversation !== true) {
+      const { data } = await admin.from("conversations").select("id, title")
+        .eq("member_id", me.id).eq("kind", "chat").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      conversation = data;
+    }
+    if (!conversation) {
+      const { data, error: convError } = await admin.from("conversations")
+        .insert({ household_id: me.household_id, member_id: me.id, title: conversationTitle(message, hasImage) })
+        .select("id, title").single();
+      if (convError || !data) {
+        console.error("create conversation failed", convError);
+        return error(500, "Could not start a new chat");
+      }
+      conversation = data;
+    }
+    const conversationId = conversation.id;
+
     const now = new Date();
     const in48h = new Date(now.getTime() + 48 * HOUR);
     const in3days = new Date(now.getTime() + 72 * HOUR).toISOString().slice(0, 10);
 
     // History, members and the 48-hour snapshot, all filtered by RLS for this person.
     const [history, members, occurrences, homework, tasks] = await Promise.all([
-      db.from("messages").select("role, content").eq("member_id", me.id)
+      db.from("messages").select("role, content").eq("member_id", me.id).eq("conversation_id", conversationId)
         .order("created_at", { ascending: false }).limit(40),
       db.from("family_members").select("id, nickname, role").not("auth_user_id", "is", null).order("nickname"),
       db.rpc("event_occurrences", { p_from: now.toISOString(), p_to: in48h.toISOString() }),
@@ -147,6 +173,7 @@ export default {
     const { error: saveError } = await admin.from("messages").insert({
       household_id: me.household_id,
       member_id: me.id,
+      conversation_id: conversationId,
       role: "user",
       content: [{ type: "text", text: hasImage ? `📷 Photo${message ? `\n${message}` : ""}` : message }],
     });
@@ -232,13 +259,20 @@ export default {
         await recordUsage(admin, { ...tally, household_id: me.household_id, member_id: me.id, kind: "chat", had_image: hasImage, failed });
       }
 
+      // Follow-up chips are stored beside the text (history replays only the text).
+      const { text: replyText, suggestions } = splitSuggestions(reply);
+      const content = [
+        { type: "text", text: replyText },
+        ...(suggestions.length ? [{ type: "suggestions", items: suggestions }] : []),
+      ];
       const { data: saved, error: replyError } = await admin
         .from("messages")
         .insert({
           household_id: me.household_id,
           member_id: me.id,
+          conversation_id: conversationId,
           role: "assistant",
-          content: [{ type: "text", text: reply }],
+          content,
         })
         .select("id, role, content, created_at")
         .single();
@@ -262,10 +296,13 @@ export default {
         actions = data ?? [];
       }
       await logTools(admin, me, toolCtx);
+      // Most recently used conversations come first in History.
+      await admin.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", conversationId);
 
       return {
+        conversation,
         reply: saved ??
-          { id: crypto.randomUUID(), role: "assistant", content: [{ type: "text", text: reply }], created_at: new Date().toISOString() },
+          { id: crypto.randomUUID(), role: "assistant", content, created_at: new Date().toISOString() },
         actions,
       };
     };

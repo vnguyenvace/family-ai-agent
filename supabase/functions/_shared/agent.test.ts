@@ -1,7 +1,7 @@
 // deno test supabase/functions/_shared/agent.test.ts
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 
-import { buildContextNote, extractReply, type StoredMessage, toApiHistory } from "./agent.ts";
+import { buildContextNote, conversationTitle, extractReply, splitSuggestions, type StoredMessage, toApiHistory } from "./agent.ts";
 
 const msg = (role: "user" | "assistant", text: string): StoredMessage => ({ role, content: [{ type: "text", text }] });
 
@@ -71,4 +71,23 @@ Deno.test("reply extraction handles refusals and empty output", () => {
     "Hello there",
   );
   assertStringIncludes(extractReply({ stop_reason: "end_turn", content: [] }), "didn't catch");
+});
+
+Deno.test("follow-up chips are split off the end of a reply", () => {
+  assertEquals(splitSuggestions("Swimming is at **4pm**.\n[[next: Add a packing list | Remind me on Friday]]"), {
+    text: "Swimming is at **4pm**.",
+    suggestions: ["Add a packing list", "Remind me on Friday"],
+  });
+  assertEquals(splitSuggestions("No follow-ups here."), { text: "No follow-ups here.", suggestions: [] });
+  // Only the last line counts, empty options are dropped, at most three.
+  assertEquals(splitSuggestions("Hi\n[[next: a | | b | c | d]]  ").suggestions, ["a", "b", "c"]);
+  assertEquals(splitSuggestions("[[next: x]] in the middle stays").suggestions, []);
+});
+
+Deno.test("conversation titles come from the first message", () => {
+  assertEquals(conversationTitle("What's on this week?", false), "What's on this week?");
+  assertEquals(conversationTitle("Help me plan Lily's birthday party next Saturday afternoon please", false), "Help me plan Lily's birthday party next…");
+  assertEquals(conversationTitle("Add these dates\nand more", true), "📷 Add these dates");
+  assertEquals(conversationTitle("", true), "📷 Photo");
+  assertEquals(conversationTitle("   ", false), "New chat");
 });

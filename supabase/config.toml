@@ -483,3 +483,9 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/review-event/deno.json"
 entrypoint = "./functions/review-event/index.ts"
+
+[functions.helper-request]
+enabled = true
+verify_jwt = false
+import_map = "./functions/helper-request/deno.json"
+entrypoint = "./functions/helper-request/index.ts"

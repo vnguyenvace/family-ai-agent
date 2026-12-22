@@ -5,6 +5,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Secti
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskBar } from '@/components/ask-bar';
+import { EventRequest } from '@/components/event-request';
 import { EventRow } from '@/components/event-row';
 import { HelperTiles } from '@/components/helper-tiles';
 import { LaterList } from '@/components/later-list';
@@ -78,7 +79,7 @@ export default function TodayScreen() {
         : Promise.resolve({ data: [] }),
       supabase
         .from('tasks')
-        .select('id, title, due_at, status, owner_id, updated_at')
+        .select('id, title, due_at, status, owner_id, updated_at, approved')
         .or(`status.eq.open,updated_at.gte.${from.toISOString()}`),
       supabase
         .from('homework')
@@ -142,9 +143,14 @@ export default function TodayScreen() {
   const later = comingUp.find((d) => d.data.length)?.data[0] ?? null;
   const pendingLabel = isParent ? 'needs your OK (above)' : 'waiting for a parent';
   const names = useMemo(() => people.map((p) => p.nickname), [people]);
+  // Parents answer helpers' to-do requests under "Waiting for your OK"; the helper sees them as waiting.
+  const waitingTasks = isParent ? tasks.filter((t) => t.approved === false && t.status === 'open') : [];
+  const listTasks = isParent ? tasks.filter((t) => t.approved !== false) : tasks;
+  const [requestOpen, setRequestOpen] = useState(false); // a helper's "Ask to add an event" form
   const todos = useMemo(
-    () => buildTodoList(tasks, homework, people, loadedAt, deviceTimeZone),
-    [tasks, homework, people, loadedAt],
+    () => buildTodoList(listTasks, homework, people, loadedAt, deviceTimeZone),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- listTasks is derived from tasks
+    [tasks, homework, people, loadedAt, isParent],
   );
 
   /** Tick off (or un-tick) a to-do or homework; shown at once, undone if saving fails. */
@@ -170,13 +176,48 @@ export default function TodayScreen() {
     }
   }
 
-  /** A quick to-do, due today: for the person adding it, or someone a parent picks. */
+  /** A helper's request (event or to-do) goes to the server, which saves it and tells the parents. */
+  async function helperRequest(body: Record<string, string>) {
+    const { error } = await supabase.functions.invoke('helper-request', { body });
+    if (error) {
+      const msg = error instanceof FunctionsHttpError ? (await error.context.json().catch(() => null))?.error : null;
+      Alert.alert("Couldn't send it", msg ?? 'Check your connection and try again.');
+      return false;
+    }
+    load();
+    return true;
+  }
+
+  async function requestEvent(e: { title: string; location: string; starts_at: string; ends_at: string }) {
+    const ok = await helperRequest({ kind: 'event', ...e });
+    if (ok) {
+      setRequestOpen(false);
+      Alert.alert('Sent', 'A parent will approve it, then it goes on the calendar.');
+    }
+    return ok;
+  }
+
+  /** A parent answers a helper's to-do request. */
+  async function reviewTask(t: TaskRow, approve: boolean) {
+    setTasks((list) => (approve ? list.map((x) => (x.id === t.id ? { ...x, approved: true } : x)) : list.filter((x) => x.id !== t.id)));
+    const { error } = await supabase.functions.invoke('review-event', {
+      body: { task_id: t.id, decision: approve ? 'approve' : 'decline' },
+    });
+    if (error) {
+      const body = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+      Alert.alert("Couldn't update it", body?.error ?? 'Check your connection and try again.');
+    }
+    load();
+  }
+
+  /** A quick to-do, due today: for the person adding it, or someone a parent picks. Helpers ask a parent. */
   async function addTodo(title: string, ownerId?: string) {
     if (!member) return false;
+    if (isHelper) return helperRequest({ kind: 'task', title, due_at: endOfToday(new Date()) });
     const { data, error } = await supabase
       .from('tasks')
       .insert({ household_id: member.household_id, owner_id: ownerId ?? member.id, title, due_at: endOfToday(new Date()) })
-      .select('id, title, due_at, status, owner_id, updated_at')
+      .select('id, title, due_at, status, owner_id, updated_at, approved')
       .single();
     if (error || !data) {
       Alert.alert("Couldn't add it", error?.message ?? 'Please try again.');
@@ -246,6 +287,19 @@ export default function TodayScreen() {
                   assignees={isParent ? [...people.filter((p) => p.id === member?.id), ...people.filter((p) => p.id !== member?.id && p.role !== 'parent')] : []}
                   onAdd={addTodo}
                 />
+                {isHelper && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setRequestOpen(true)}
+                    style={({ pressed }) => [styles.askEvent, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
+                    <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                      ＋ Ask to add an event
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      A parent approves it first
+                    </ThemedText>
+                  </Pressable>
+                )}
 
                 {helpers.length > 0 && (
                   <View style={styles.helpers}>
@@ -256,7 +310,7 @@ export default function TodayScreen() {
                   </View>
                 )}
 
-                {waiting.length > 0 && (
+                {waiting.length + waitingTasks.length > 0 && (
                   <View style={styles.waiting}>
                     <ThemedText type="smallBold">Waiting for your OK</ThemedText>
                     {waiting.map((e) => (
@@ -275,6 +329,22 @@ export default function TodayScreen() {
                           </View>
                           <View style={styles.flex}>
                             <Button variant="secondary" title="Decline" onPress={() => confirmDecline(e)} />
+                          </View>
+                        </View>
+                      </View>
+                    ))}
+                    {waitingTasks.map((t) => (
+                      <View key={t.id} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.accent }]}>
+                        <ThemedText type="smallBold">{t.title}</ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {`${people.find((p) => p.id === t.owner_id)?.nickname ?? 'Someone'} asks to add this to-do`}
+                        </ThemedText>
+                        <View style={styles.buttons}>
+                          <View style={styles.flex}>
+                            <Button title="Approve" onPress={() => reviewTask(t, true)} />
+                          </View>
+                          <View style={styles.flex}>
+                            <Button variant="secondary" title="Decline" onPress={() => reviewTask(t, false)} />
                           </View>
                         </View>
                       </View>
@@ -321,6 +391,7 @@ export default function TodayScreen() {
             renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={isChild} />}
           />
           {!isHelper && <AskBar suggestions={suggestionsFor(member?.role)} names={names} />}
+          {isHelper && <EventRequest visible={requestOpen} onClose={() => setRequestOpen(false)} onSend={requestEvent} />}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>
@@ -338,6 +409,7 @@ const styles = StyleSheet.create({
   emptyWeek: { paddingVertical: Spacing.three },
   waiting: { gap: Spacing.two },
   helpers: { gap: Spacing.two },
+  askEvent: { borderRadius: 18, padding: Spacing.three, gap: 2, alignItems: 'center' },
   card: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one, borderWidth: 1.5 },
   buttons: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
 });

@@ -61,3 +61,18 @@ Deno.test('summary line for the morning card', () => {
   const allDone = buildTodoList([task('a', null, 'done', '2026-12-22T01:00:00Z')], [], people, now, TZ);
   assertEquals(summaryLine(2, allDone, 'dad', true), '2 events · everything ticked off 🎉');
 });
+
+Deno.test("a helper's unapproved to-do waits for a parent: shown last among open items, not overdue, not counted", () => {
+  const list = buildTodoList(
+    [task('approved', null), { ...task('asked', '2026-12-20T03:00:00Z'), approved: false }],
+    [],
+    people,
+    now,
+    TZ,
+  );
+  assertEquals(list.map((i) => [i.id, i.pending, i.due, i.overdue]), [
+    ['approved', false, null, false],
+    ['asked', true, 'waiting for a parent', false],
+  ]);
+  assertEquals(summaryLine(0, list, 'dad', false), 'No events · 1 to-do');
+});

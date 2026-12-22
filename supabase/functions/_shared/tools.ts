@@ -298,7 +298,7 @@ export function buildTools(ctx: ToolContext) {
       description: "List family tasks (shopping, forms, payments, chores). By default only open ones.",
       inputSchema: z.strictObject({ include_done: z.boolean().optional() }),
       run: async ({ include_done }) => {
-        let q = ctx.db.from("tasks").select("id, owner_id, title, category, due_at, status").order("due_at", { nullsFirst: false }).limit(50);
+        let q = ctx.db.from("tasks").select("id, owner_id, title, category, due_at, status, approved").order("due_at", { nullsFirst: false }).limit(50);
         if (!include_done) q = q.eq("status", "open");
         const { data, error } = await q;
         if (error) throw new Error(error.message);
@@ -306,7 +306,8 @@ export function buildTools(ctx: ToolContext) {
         // deno-lint-ignore no-explicit-any
         return data.map((t: any) => {
           const due = t.due_at ? `, due ${fmtSpan(new Date(t.due_at), null, ctx.timezone)}` : "";
-          return `- ${t.title}${t.category ? ` [${t.category}]` : ""} (${nameOf(ctx, t.owner_id)}${due}, ${t.status}) task_id=${t.id}`;
+          const state = t.approved === false ? "waiting for a parent's OK" : t.status;
+          return `- ${t.title}${t.category ? ` [${t.category}]` : ""} (${nameOf(ctx, t.owner_id)}${due}, ${state}) task_id=${t.id}`;
         }).join("\n");
       },
     }),

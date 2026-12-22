@@ -108,7 +108,7 @@ async function runHousehold(
     const inPeriod = (iso: string) =>
       Date.parse(iso) >= now.getTime() - 3600_000 && Date.parse(iso) < (job.kind === "briefing" ? todayEnd : localToUtc(addDays(weekEnd, 1), tz).getTime());
     const [{ data: tasks }, { data: meals }] = await Promise.all([
-      admin.from("tasks").select("title, due_at, owner_id").eq("household_id", hh.id).eq("status", "open")
+      admin.from("tasks").select("title, due_at, owner_id").eq("household_id", hh.id).eq("status", "open").eq("approved", true)
         .lte("due_at", localToUtc(job.kind === "briefing" ? addDays(today, 1) : addDays(weekEnd, 1), tz).toISOString()),
       admin.from("meals").select("date, meal_type, dish").eq("household_id", hh.id)
         .gte("date", today).lte("date", job.kind === "briefing" ? today : weekEnd).order("date"),

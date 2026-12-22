@@ -32,7 +32,8 @@ export function TodoChecklist({
   const [draft, setDraft] = useState('');
   const [all, setAll] = useState(false);
   const [owner, setOwner] = useState<string | undefined>(undefined); // undefined = me
-  const done = items.filter((i) => i.done).length;
+  const counted = items.filter((i) => !i.pending); // requests waiting for a parent don't count yet
+  const done = counted.filter((i) => i.done).length;
   const shown = all ? items : items.slice(0, SHOW);
 
   async function add() {
@@ -53,13 +54,13 @@ export function TodoChecklist({
         </ThemedText>
         {items.length > 0 && (
           <ThemedText type="small" themeColor="textSecondary">
-            {done} of {items.length} done
+            {done} of {counted.length} done
           </ThemedText>
         )}
       </View>
-      {items.length > 0 && (
+      {counted.length > 0 && (
         <View style={[styles.track, { backgroundColor: theme.backgroundSelected }]}>
-          <View style={[styles.fill, { backgroundColor: theme.accent, width: `${(done / items.length) * 100}%` }]} />
+          <View style={[styles.fill, { backgroundColor: theme.accent, width: `${(done / counted.length) * 100}%` }]} />
         </View>
       )}
 
@@ -71,7 +72,8 @@ export function TodoChecklist({
             <Pressable
               key={item.key}
               accessibilityRole="checkbox"
-              accessibilityState={{ checked: item.done }}
+              accessibilityState={{ checked: item.done, disabled: item.pending }}
+              disabled={item.pending}
               accessibilityLabel={`${item.title}${meta ? `, ${meta}` : ''}`}
               onPress={() => onToggle(item)}
               style={({ pressed }) => [
@@ -80,7 +82,7 @@ export function TodoChecklist({
                 pressed && { opacity: 0.6 },
               ]}>
               <SymbolView
-                name={item.done ? 'checkmark.circle.fill' : 'circle'}
+                name={item.pending ? 'clock' : item.done ? 'checkmark.circle.fill' : 'circle'}
                 size={24}
                 tintColor={item.done ? theme.accent : theme.textSecondary}
               />

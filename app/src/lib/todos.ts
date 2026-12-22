@@ -1,7 +1,16 @@
 // Today's checklist (to-dos and homework) and the morning card's summary line.
 // Pure (no React Native imports) so it can be tested with Deno.
 
-export type TaskRow = { id: string; title: string; due_at: string | null; status: string; owner_id: string | null; updated_at: string };
+export type TaskRow = {
+  id: string;
+  title: string;
+  due_at: string | null;
+  status: string;
+  owner_id: string | null;
+  updated_at: string;
+  /** false: a helper asked to add it and a parent hasn't approved it yet. */
+  approved?: boolean;
+};
 export type HomeworkRow = {
   id: string;
   subject: string;
@@ -22,6 +31,8 @@ export type TodoItem = {
   due: string | null; // "overdue", "today", "tomorrow", "9:00 AM" …
   overdue: boolean;
   done: boolean;
+  /** Waiting for a parent's OK: shown, but can't be ticked and doesn't count yet. */
+  pending: boolean;
   sort: number; // lower first
 };
 
@@ -60,7 +71,8 @@ export function buildTodoList(
     const done = t.status === 'done';
     const dueDay = t.due_at ? localDate(new Date(t.due_at), timeZone) : null;
     if (done ? !doneToday(t.updated_at) : dueDay !== null && dueDay > today) continue;
-    const overdue = !done && dueDay !== null && dueDay < today;
+    const pending = t.approved === false;
+    const overdue = !done && !pending && dueDay !== null && dueDay < today;
     // A due time of 00:00 or 23:59 means "some time that day": show "today", not a clock time.
     const hm = t.due_at ? clock.format(new Date(t.due_at)) : null;
     const allDay = hm === '00:00' || hm === '23:59';
@@ -70,10 +82,19 @@ export function buildTodoList(
       id: t.id,
       title: t.title,
       who: person(t.owner_id),
-      due: overdue ? 'overdue' : dueDay === today ? (t.due_at && !allDay ? time.format(new Date(t.due_at)) : 'today') : null,
+      due: pending
+        ? 'waiting for a parent'
+        : overdue
+          ? 'overdue'
+          : dueDay === today
+            ? t.due_at && !allDay
+              ? time.format(new Date(t.due_at))
+              : 'today'
+            : null,
       overdue,
       done,
-      sort: (done ? 3e15 : 0) + (dueDay ? Date.parse(t.due_at!) : 2e15),
+      pending,
+      sort: (done ? 3e15 : pending ? 2.5e15 : 0) + (dueDay ? Date.parse(t.due_at!) : 2e15),
     });
   }
 
@@ -90,6 +111,7 @@ export function buildTodoList(
       due: overdue ? 'overdue' : h.due_date === today ? 'due today' : 'due tomorrow',
       overdue,
       done,
+      pending: false,
       sort: (done ? 3e15 : 0) + Date.parse(`${h.due_date}T08:00:00Z`),
     });
   }
@@ -103,7 +125,7 @@ export function summaryLine(
   meId: string | undefined,
   isParent: boolean,
 ): string {
-  const open = items.filter((i) => !i.done);
+  const open = items.filter((i) => !i.done && !i.pending);
   const todos = open.filter((i) => i.kind === 'task').length;
   const homework = open.filter((i) => i.kind === 'homework');
   const parts = [

@@ -365,14 +365,14 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "category": string | null,"created_at": string,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
+                    "approved": boolean,"category": string | null,"created_at": string,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
+                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
+                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

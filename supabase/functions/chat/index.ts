@@ -136,7 +136,7 @@ export default {
         .neq("status", "done").lte("due_date", in3days)
         .order("due_date").limit(30),
       db.from("tasks").select("title, due_at, category, owner_id")
-        .eq("status", "open").order("due_at", { nullsFirst: false }).limit(30),
+        .eq("status", "open").eq("approved", true).order("due_at", { nullsFirst: false }).limit(30),
     ]);
     for (const r of [history, members, occurrences, homework, tasks]) {
       if (r.error) {

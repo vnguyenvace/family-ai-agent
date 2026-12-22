@@ -6,13 +6,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskBar } from '@/components/ask-bar';
 import { useEventActions } from '@/components/event-actions';
-import { EventRequest } from '@/components/event-request';
+import { EventRequest, type EventRequestBody } from '@/components/event-request';
 import { EventRow } from '@/components/event-row';
 import { HelperTiles } from '@/components/helper-tiles';
 import { LaterList } from '@/components/later-list';
 import { MorningCard } from '@/components/morning-card';
 import { Button } from '@/components/form';
 import { TodoChecklist } from '@/components/todo-checklist';
+import { TodoRequest } from '@/components/todo-request';
 import { type EditableTodo, TodoEdit } from '@/components/todo-edit';
 import { TodayStrip } from '@/components/today-strip';
 import { ThemedText } from '@/components/themed-text';
@@ -26,10 +27,19 @@ import { loadOccurrences, type Person, type Row } from '@/lib/occurrences';
 import { useSession } from '@/lib/session';
 import { helpersFor, type Helper } from '@/lib/helpers';
 import { suggestionsFor } from '@/lib/suggestions';
+import { EVENT_TEMPLATES, type EventTemplate, repeatLabel, TODO_TEMPLATES, type TodoTemplate } from '@/lib/templates';
 import { supabase } from '@/lib/supabase';
 import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow, type TodoItem } from '@/lib/todos';
 
-type PendingEvent = { id: string; title: string; starts_at: string; all_day: boolean; people: Person[] };
+type PendingEvent = {
+  id: string;
+  title: string;
+  starts_at: string;
+  all_day: boolean;
+  repeat_days: number[] | null;
+  repeat_month_day: number | null;
+  people: Person[];
+};
 
 const DAYS = 7;
 const LATER_DAYS = 60;
@@ -75,7 +85,7 @@ export default function TodayScreen() {
       isParent
         ? supabase
             .from('events')
-            .select('id, title, starts_at, all_day, event_members(member_id)')
+            .select('id, title, starts_at, all_day, repeat_days, repeat_month_day, event_members(member_id)')
             .eq('status', 'pending')
             .order('starts_at')
         : Promise.resolve({ data: [] }),
@@ -148,7 +158,9 @@ export default function TodayScreen() {
   // Parents answer helpers' to-do requests under "Waiting for your OK"; the helper sees them as waiting.
   const waitingTasks = isParent ? tasks.filter((t) => t.approved === false && t.status === 'open') : [];
   const listTasks = isParent ? tasks.filter((t) => t.approved !== false) : tasks;
-  const [requestOpen, setRequestOpen] = useState(false); // a helper's "Ask to add an event" form
+  // A helper's quick-add forms: an event (from a template or blank) or a to-do template.
+  const [eventTemplate, setEventTemplate] = useState<EventTemplate | null>(null);
+  const [todoTemplate, setTodoTemplate] = useState<TodoTemplate | null>(null);
   const [editingTodo, setEditingTodo] = useState<EditableTodo | null>(null);
   // Tap an event: details, and Edit / Delete (parents) or Withdraw (your own waiting request).
   const eventActions = useEventActions({ isParent, members: people, onChanged: load });
@@ -201,7 +213,7 @@ export default function TodayScreen() {
   }
 
   /** A helper's request (event or to-do) goes to the server, which saves it and tells the parents. */
-  async function helperRequest(body: Record<string, string>) {
+  async function helperRequest(body: Record<string, unknown>) {
     const { error } = await supabase.functions.invoke('helper-request', { body });
     if (error) {
       const msg = error instanceof FunctionsHttpError ? (await error.context.json().catch(() => null))?.error : null;
@@ -212,10 +224,10 @@ export default function TodayScreen() {
     return true;
   }
 
-  async function requestEvent(e: { title: string; location: string; starts_at: string; ends_at: string }) {
+  async function requestEvent(e: EventRequestBody) {
     const ok = await helperRequest({ kind: 'event', ...e });
     if (ok) {
-      setRequestOpen(false);
+      setEventTemplate(null);
       Alert.alert('Sent', 'A parent will approve it, then it goes on the calendar.');
     }
     return ok;
@@ -314,17 +326,25 @@ export default function TodayScreen() {
                   onAdd={addTodo}
                 />
                 {isHelper && (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setRequestOpen(true)}
-                    style={({ pressed }) => [styles.askEvent, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}>
-                    <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                      ＋ Ask to add an event
+                  <View style={styles.helpers}>
+                    <ThemedText type="smallBold" themeColor="textSecondary">
+                      QUICK ADD · A PARENT APPROVES
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      A parent approves it first
+                      Events
                     </ThemedText>
-                  </Pressable>
+                    <HelperTiles
+                      helpers={EVENT_TEMPLATES.map((t) => ({ ...t, title: t.title || 'Something else', subtitle: t.title ? t.subtitle : 'Any event' }))}
+                      onPick={(h) => setEventTemplate(EVENT_TEMPLATES.find((t) => t.id === h.id)!)}
+                    />
+                    <ThemedText type="small" themeColor="textSecondary">
+                      To-dos
+                    </ThemedText>
+                    <HelperTiles
+                      helpers={TODO_TEMPLATES}
+                      onPick={(h) => setTodoTemplate(TODO_TEMPLATES.find((t) => t.id === h.id)!)}
+                    />
+                  </View>
                 )}
 
                 {helpers.length > 0 && (
@@ -347,7 +367,10 @@ export default function TodayScreen() {
                             e.people.map((p) => p.nickname).join(', ') || 'Family',
                             dayFmt.format(new Date(e.starts_at)) +
                               (e.all_day ? '' : `, ${timeFmt.format(new Date(e.starts_at))}`),
-                          ].join(' · ')}
+                            repeatLabel(e.repeat_days, e.repeat_month_day),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </ThemedText>
                         <View style={styles.buttons}>
                           <View style={styles.flex}>
@@ -420,7 +443,25 @@ export default function TodayScreen() {
           />
           {!isHelper && <AskBar suggestions={suggestionsFor(member?.role)} names={names} />}
           {/* Mounted only while open, so each request starts empty. */}
-          {isHelper && requestOpen && <EventRequest visible onClose={() => setRequestOpen(false)} onSend={requestEvent} />}
+          {isHelper && eventTemplate && (
+            <EventRequest
+              visible
+              template={eventTemplate.title ? eventTemplate : undefined}
+              onClose={() => setEventTemplate(null)}
+              onSend={requestEvent}
+            />
+          )}
+          {isHelper && todoTemplate && (
+            <TodoRequest
+              template={todoTemplate}
+              onClose={() => setTodoTemplate(null)}
+              onSend={async (title, dueAt) => {
+                const ok = await helperRequest({ kind: 'task', title, ...(dueAt ? { due_at: dueAt } : {}) });
+                if (ok) setTodoTemplate(null);
+                return ok;
+              }}
+            />
+          )}
           {eventActions.form}
           {editingTodo && (
             <TodoEdit
@@ -450,7 +491,6 @@ const styles = StyleSheet.create({
   emptyWeek: { paddingVertical: Spacing.three },
   waiting: { gap: Spacing.two },
   helpers: { gap: Spacing.two },
-  askEvent: { borderRadius: 18, padding: Spacing.three, gap: 2, alignItems: 'center' },
   card: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one, borderWidth: 1.5 },
   buttons: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
 });

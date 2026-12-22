@@ -112,6 +112,13 @@ const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** ISO weekday numbers (1 = Mon) for a list like ["TU","TH"]. */
 export const isoDays = (days: readonly Weekday[]) => [...new Set(days.map((d) => WEEKDAYS.indexOf(d) + 1))].sort();
 
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+
+/** "every month on the 10th" (31 means the last day in shorter months). */
+export function describeMonthly(monthDay: number, until: string | null): string {
+  return `every month on the ${ordinal(monthDay)}${until ? ` until ${fmtDate(until, "UTC")}` : ""}`;
+}
+
 export function describeRepeat(days: number[] | null, everyWeeks: number, until: string | null): string {
   if (!days?.length) return "";
   const which = days.length === 7 ? "every day" : `every ${days.map((d) => WEEKDAY_NAMES[d - 1]).join(", ")}`;

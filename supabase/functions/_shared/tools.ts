@@ -8,6 +8,7 @@ import {
   addDays,
   InputError,
   daysBetween,
+  describeMonthly,
   describeRepeat,
   fmtDate,
   fmtSpan,
@@ -169,7 +170,7 @@ function describeOccurrence(ctx: ToolContext, o: Occurrence): string {
 async function loadEvent(ctx: ToolContext, eventId: string) {
   const { data } = await ctx.db
     .from("events")
-    .select("id, title, starts_at, ends_at, all_day, location_label, status, visibility, repeat_days, repeat_every_weeks, repeat_until, event_members(member_id)")
+    .select("id, title, starts_at, ends_at, all_day, location_label, status, visibility, repeat_days, repeat_month_day, repeat_every_weeks, repeat_until, event_members(member_id)")
     .eq("id", eventId)
     .maybeSingle();
   if (!data) throw new ToolError(`No event with id ${eventId} that you can see. Look it up with list_schedule first.`);
@@ -347,8 +348,9 @@ export function buildTools(ctx: ToolContext) {
         visibility: z.enum(["child", "parent_only"]).optional(),
         important: z.boolean().optional().describe("Alert the kids about it (exams, matches)"),
         repeat: z.strictObject({
-          days: z.array(z.enum(WEEKDAYS)),
+          days: z.array(z.enum(WEEKDAYS)).optional().describe("Weekly repeat on these days"),
           every_weeks: z.number().optional().describe("Whole number of weeks between repeats, default 1"),
+          month_day: z.number().optional().describe("Monthly repeat on this day of the month (1–31; 31 = last day). Use instead of days."),
           until: date.optional(),
         }).optional(),
       }),
@@ -357,13 +359,16 @@ export function buildTools(ctx: ToolContext) {
         const end = i.end ? localToUtc(i.end, ctx.timezone) : null;
         if (end && end <= start) throw new ToolError("end must be after start");
         requireNotPast(start, ctx, "The start");
-        const repeatDays = i.repeat?.days.length ? isoDays(i.repeat.days) : null;
+        const repeatDays = i.repeat?.days?.length ? isoDays(i.repeat.days) : null;
+        const monthDay = i.repeat?.month_day ?? null;
+        if (monthDay !== null && (!Number.isInteger(monthDay) || monthDay < 1 || monthDay > 31)) throw new ToolError("month_day must be a whole number from 1 to 31");
+        if (monthDay !== null && repeatDays) throw new ToolError("Repeat weekly (days) or monthly (month_day), not both");
         const everyWeeks = i.repeat?.every_weeks ?? 1;
         if (!Number.isInteger(everyWeeks) || everyWeeks < 1 || everyWeeks > 52) throw new ToolError("every_weeks must be a whole number from 1 to 52");
         if (i.repeat?.until && i.repeat.until < i.start.slice(0, 10)) throw new ToolError("repeat.until is before the start");
 
         if (ctx.me.role === "child") {
-          if (repeatDays) throw new ToolError("Children can only add one-off events. Suggest asking a parent for a repeating one.");
+          if (repeatDays || monthDay) throw new ToolError("Children can only add one-off events. Suggest asking a parent for a repeating one.");
           return propose(ctx, {
             kind: "create_event",
             payload: { child: true, title: i.title, type: i.type, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null, location_label: i.location ?? null },
@@ -373,7 +378,7 @@ export function buildTools(ctx: ToolContext) {
 
         const members = i.members.map((n) => resolveMember(ctx, n));
         const visibility = i.visibility ?? (members.some((m) => m.role === "child") ? "child" : "parent_only");
-        const repeat = describeRepeat(repeatDays, everyWeeks, i.repeat?.until ?? null);
+        const repeat = monthDay ? describeMonthly(monthDay, i.repeat?.until ?? null) : describeRepeat(repeatDays, everyWeeks, i.repeat?.until ?? null);
         return propose(ctx, {
           kind: "create_event",
           payload: {
@@ -386,6 +391,7 @@ export function buildTools(ctx: ToolContext) {
             visibility,
             important: i.important ?? false,
             repeat_days: repeatDays,
+            repeat_month_day: monthDay,
             repeat_every_weeks: everyWeeks,
             repeat_until: i.repeat?.until ?? null,
             member_ids: members.map((m) => m.id),
@@ -428,7 +434,7 @@ export function buildTools(ctx: ToolContext) {
         if (newStart) requireNotPast(newStart, ctx, "The new start");
 
         if (i.occurrence_date) {
-          if (!ev.repeat_days) throw new ToolError("That event does not repeat; omit occurrence_date to change it.");
+          if (!ev.repeat_days && !ev.repeat_month_day) throw new ToolError("That event does not repeat; omit occurrence_date to change it.");
           if (i.members || i.visibility || i.important !== undefined) {
             throw new ToolError("members, visibility and important can only be changed for the whole event");
           }
@@ -469,7 +475,7 @@ export function buildTools(ctx: ToolContext) {
           if (end && end <= start) throw new ToolError("end must be after start");
           fields.starts_at = start.toISOString();
           fields.ends_at = end?.toISOString() ?? null;
-          changes.push(ev.repeat_days ? `time → ${fmtSpan(start, end, ctx.timezone).split(", ")[1] ?? fmtSpan(start, end, ctx.timezone)} (every occurrence)` : `→ ${fmtSpan(start, end, ctx.timezone)}`);
+          changes.push(ev.repeat_days || ev.repeat_month_day ? `time → ${fmtSpan(start, end, ctx.timezone).split(", ")[1] ?? fmtSpan(start, end, ctx.timezone)} (every occurrence)` : `→ ${fmtSpan(start, end, ctx.timezone)}`);
         }
         if (i.location) {
           fields.location_label = i.location;
@@ -507,7 +513,7 @@ export function buildTools(ctx: ToolContext) {
         requireParent(ctx, "delete events");
         const ev = await loadEvent(ctx, i.event_id);
         if (i.occurrence_date) {
-          if (!ev.repeat_days) throw new ToolError("That event does not repeat; omit occurrence_date to delete it.");
+          if (!ev.repeat_days && !ev.repeat_month_day) throw new ToolError("That event does not repeat; omit occurrence_date to delete it.");
           return propose(ctx, {
             kind: "delete_event",
             payload: { event_id: i.event_id, occurrence_date: i.occurrence_date },
@@ -517,7 +523,7 @@ export function buildTools(ctx: ToolContext) {
         return propose(ctx, {
           kind: "delete_event",
           payload: { event_id: i.event_id, occurrence_date: null },
-          summary: `Delete “${ev.title}”${ev.repeat_days ? " and every future occurrence" : ` (${fmtSpan(new Date(ev.starts_at), null, ctx.timezone)})`}`,
+          summary: `Delete “${ev.title}”${ev.repeat_days || ev.repeat_month_day ? " and every future occurrence" : ` (${fmtSpan(new Date(ev.starts_at), null, ctx.timezone)})`}`,
         });
       },
     }),

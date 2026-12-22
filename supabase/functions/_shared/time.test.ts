@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 
-import { addDays, describeRepeat, fmtSpan, isoDays, localDate, localToUtc } from "./time.ts";
+import { addDays, describeMonthly, describeRepeat, fmtSpan, isoDays, localDate, localToUtc } from "./time.ts";
 
 const SYD = "Australia/Sydney";
 
@@ -35,4 +35,11 @@ Deno.test("repeat helpers", () => {
   assertEquals(describeRepeat([2, 4], 1, null), "every Tue, Thu");
   const nextYear = new Date().getUTCFullYear() + 1;
   assertEquals(describeRepeat([6], 2, `${nextYear}-03-27`).endsWith(` 27 Mar ${nextYear}`), true, "other years show the year");
+});
+
+Deno.test("monthly repeats read naturally", () => {
+  assertEquals(describeMonthly(10, null), "every month on the 10th");
+  assertEquals(describeMonthly(1, null), "every month on the 1st");
+  assertEquals(describeMonthly(22, null), "every month on the 22nd");
+  assertEquals(describeMonthly(13, null), "every month on the 13th");
 });

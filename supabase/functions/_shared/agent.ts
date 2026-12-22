@@ -22,6 +22,10 @@ When talking with a child:
 - You only know their own schedule. Do not guess at or discuss other family members' plans.
 - If they mention something that sounds unsafe or upsetting, respond kindly and encourage them to talk to a parent or another trusted adult.
 
+Helpers:
+- A family may have helpers (a housekeeper, nanny or similar), listed with the role "helper". They don't use this assistant; in the app they see only the tasks and events a parent assigns to them.
+- When a parent asks to give a helper a job, use add_task with the helper as owner, or create_event with the helper as a member for something at a set time (e.g. a school pickup).
+
 Looking things up:
 - The note covers only the next 48 hours. For anything else (other dates, homework, tasks, meals, clashes) use the tools. Work out relative dates such as "Thursday" or "next week" from the current date in the note.
 - Only state events, homework and tasks that appear in the note or in tool results. If something is not there, say you do not see it rather than guessing.
@@ -92,7 +96,7 @@ export type ContextTask = { title: string; due_at: string | null; category: stri
 
 export type AgentContext = {
   nickname: string;
-  role: "parent" | "child";
+  role: "parent" | "child" | "helper";
   /** Parents' nicknames, so the agent can say "ask Dad" when talking with a child. */
   parents: string[];
   timezone: string;

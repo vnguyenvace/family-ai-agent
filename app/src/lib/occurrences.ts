@@ -2,7 +2,7 @@ import type { Database } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
 
 export type Occurrence = Database['public']['Functions']['event_occurrences']['Returns'][number];
-export type Person = { id: string; nickname: string; color: string | null };
+export type Person = { id: string; nickname: string; color: string | null; role?: 'parent' | 'child' | 'helper' };
 export type Row = Occurrence & { people: Person[] };
 
 /**
@@ -20,9 +20,9 @@ export async function loadOccurrences(from: Date, to: Date): Promise<{ rows: Row
     ids.length
       ? supabase.from('event_members').select('event_id, member_id').in('event_id', ids)
       : Promise.resolve({ data: [] as { event_id: string; member_id: string }[] }),
-    supabase.from('family_members').select('id, nickname, color'),
+    supabase.from('family_members').select('id, nickname, color, role'),
   ]);
-  const byId = new Map((people ?? []).map((p) => [p.id, p]));
+  const byId = new Map<string, Person>((people ?? []).map((p) => [p.id, p]));
   const rows = (data ?? []).map((o) => ({
     ...o,
     people: (links ?? [])

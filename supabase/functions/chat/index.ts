@@ -68,6 +68,8 @@ export default {
       return error(500, "Could not load your profile");
     }
     if (!meRow) return error(403, "Join a household first");
+    // Helpers (housekeeper, nanny…) see their to-dos and events in the app but don't use the assistant.
+    if (meRow.role === "helper") return error(403, "The assistant is for family members. Your to-dos are on the Today tab.");
     const me: Me = { id: meRow.id, household_id: meRow.household_id, nickname: meRow.nickname, role: meRow.role };
     // deno-lint-ignore no-explicit-any
     const timezone: string = (meRow.households as any)?.timezone ?? "UTC";

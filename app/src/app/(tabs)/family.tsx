@@ -141,7 +141,27 @@ export default function FamilyScreen() {
     }, [load, loadRequests]),
   );
 
-  async function invite(role: 'parent' | 'child') {
+  /** A helper who no longer works for the family loses access straight away. */
+  function confirmRemoveHelper(m: Member) {
+    Alert.alert(
+      `Remove ${m.nickname}?`,
+      "They can no longer see your family's to-dos or events. To-dos you gave them stay on the list, unassigned.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            const { error } = await supabase.from('family_members').delete().eq('id', m.id).eq('role', 'helper');
+            if (error) Alert.alert("Couldn't remove them", error.message);
+            else setMembers((ms) => ms.filter((x) => x.id !== m.id));
+          },
+        },
+      ],
+    );
+  }
+
+  async function invite(role: 'parent' | 'child' | 'helper') {
     if (!nickname.trim()) return setError('Enter a nickname first.');
     setBusy(true);
     setError(null);
@@ -212,12 +232,24 @@ export default function FamilyScreen() {
                   ))}
                 </View>
               )}
-              {m.invite_code && m.role === 'parent' && (
+              {m.invite_code && m.role !== 'child' && (
                 <ThemedText type="small" themeColor="textSecondary">
                   Invite code: <ThemedText type="code" selectable>
                     {formatKidCode(m.invite_code)}
                   </ThemedText>
                 </ThemedText>
+              )}
+              {isParent && m.role === 'helper' && (
+                <View style={styles.row}>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                    Sees only the to-dos and events you assign to them.
+                  </ThemedText>
+                  <Pressable accessibilityRole="button" onPress={() => confirmRemoveHelper(m)} hitSlop={6}>
+                    <ThemedText type="small" style={{ color: theme.danger }}>
+                      Remove
+                    </ThemedText>
+                  </Pressable>
+                </View>
               )}
               {isParent && m.role === 'child' && (
                 <>
@@ -271,10 +303,13 @@ export default function FamilyScreen() {
               <ErrorText message={error} />
               <Button title="Invite a child" onPress={() => invite('child')} busy={busy} />
               <Button variant="secondary" title="Invite a parent" onPress={() => invite('parent')} busy={busy} />
+              <Button variant="secondary" title="Invite a helper" onPress={() => invite('helper')} busy={busy} />
               <ThemedText type="small" themeColor="textSecondary">
                 Children sign in with their own code (on their card above) and the family PIN below, and you approve
                 them – no email needed.
-                Parents create an account with email and enter their invite code. Tap a colour dot to change a colour.
+                Parents create an account with email and enter their invite code. A helper (housekeeper, nanny…) does
+                the same, and sees only the to-dos and events you assign to them – nothing else of the family&apos;s.
+                Tap a colour dot to change a colour.
               </ThemedText>
             </View>
           )}
@@ -322,7 +357,7 @@ export default function FamilyScreen() {
 
           {isParent && member && <CalendarSyncSection me={member} members={members} />}
 
-          <VoiceSection />
+          {member?.role !== 'helper' && <VoiceSection />}
 
           <View style={styles.section}>
             <Button variant="secondary" title="Sign out" onPress={signOut} />

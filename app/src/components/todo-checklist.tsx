@@ -16,27 +16,32 @@ export function TodoChecklist({
   meId,
   isParent,
   onToggle,
+  assignees = [],
   onAdd,
 }: {
   items: TodoItem[];
   meId: string | undefined;
   isParent: boolean;
   onToggle: (item: TodoItem) => void;
-  onAdd: (title: string) => Promise<boolean>;
+  /** Who a parent can give a new to-do to (themself first); empty for children and helpers. */
+  assignees?: { id: string; nickname: string; color: string | null; role?: string }[];
+  onAdd: (title: string, ownerId?: string) => Promise<boolean>;
 }) {
   const theme = useTheme();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [all, setAll] = useState(false);
+  const [owner, setOwner] = useState<string | undefined>(undefined); // undefined = me
   const done = items.filter((i) => i.done).length;
   const shown = all ? items : items.slice(0, SHOW);
 
   async function add() {
     const title = draft.trim();
     if (!title) return setAdding(false);
-    if (await onAdd(title)) {
+    if (await onAdd(title, owner)) {
       setDraft('');
       setAdding(false);
+      setOwner(undefined);
     }
   }
 
@@ -114,14 +119,42 @@ export function TodoChecklist({
               value={draft}
               onChangeText={setDraft}
               onSubmitEditing={add}
-              onBlur={add}
+              onBlur={assignees.length ? undefined : add}
               returnKeyType="done"
               placeholder="What needs doing today?"
               placeholderTextColor={theme.textSecondary}
               style={[styles.input, { color: theme.text }]}
             />
           </View>
-        ) : (
+        ) : null}
+        {adding && assignees.length > 1 && (
+          <View style={styles.forRow}>
+            <ThemedText type="small" themeColor="textSecondary">
+              For
+            </ThemedText>
+            {assignees.map((p, i) => {
+              const picked = (owner ?? assignees[0].id) === p.id;
+              return (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: picked }}
+                  onPress={() => setOwner(i === 0 ? undefined : p.id)}
+                  style={[styles.chip, { backgroundColor: picked ? theme.accent : theme.backgroundElement }]}>
+                  <ThemedText type="small" style={{ color: picked ? theme.onAccent : theme.text }}>
+                    {i === 0 ? 'Me' : p.role === 'helper' ? `${p.nickname} (helper)` : p.nickname}
+                  </ThemedText>
+                </Pressable>
+              );
+            })}
+            <Pressable accessibilityRole="button" onPress={add} style={[styles.chip, { backgroundColor: theme.accentSoft }]}>
+              <ThemedText type="small" style={{ color: theme.accent }}>
+                Add
+              </ThemedText>
+            </Pressable>
+          </View>
+        )}
+        {adding ? null : (
           <Pressable
             accessibilityRole="button"
             onPress={() => setAdding(true)}
@@ -148,4 +181,6 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   more: { paddingVertical: Spacing.two, alignItems: 'center' },
   input: { flex: 1, fontSize: 16, paddingVertical: 0 },
+  forRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, paddingBottom: Spacing.three },
+  chip: { borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: 6 },
 });

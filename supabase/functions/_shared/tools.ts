@@ -20,8 +20,8 @@ import {
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
-export type Me = { id: string; household_id: string; nickname: string; role: "parent" | "child" };
-export type MemberRef = { id: string; nickname: string; role: "parent" | "child" };
+export type Me = { id: string; household_id: string; nickname: string; role: "parent" | "child" | "helper" };
+export type MemberRef = { id: string; nickname: string; role: "parent" | "child" | "helper" };
 
 export type Proposal = { kind: ActionKind; payload: Record<string, unknown>; summary: string; withdrawn?: boolean };
 export type ToolLog = { tool: string; input: unknown; ok: boolean; error?: string };

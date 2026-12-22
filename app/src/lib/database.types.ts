@@ -5,7 +5,33 @@ export type Database = {
   
   "public": {
           Tables: {
-            "calendar_links": {
+            "ai_usage": {
+                  Row: {
+                    "cache_read_tokens": number,"cache_write_1h_tokens": number,"cache_write_5m_tokens": number,"created_at": string,"failed": boolean,"had_image": boolean,"household_id": string,"id": number,"input_tokens": number,"kind": string,"member_id": string | null,"model": string,"output_tokens": number,"steps": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cache_read_tokens"?: number,"cache_write_1h_tokens"?: number,"cache_write_5m_tokens"?: number,"created_at"?: string,"failed"?: boolean,"had_image"?: boolean,"household_id": string,"id"?: never,"input_tokens"?: number,"kind": string,"member_id"?: string | null,"model": string,"output_tokens"?: number,"steps"?: number
+                  }
+                  Update: {
+                    "cache_read_tokens"?: number,"cache_write_1h_tokens"?: number,"cache_write_5m_tokens"?: number,"created_at"?: string,"failed"?: boolean,"had_image"?: boolean,"household_id"?: string,"id"?: never,"input_tokens"?: number,"kind"?: string,"member_id"?: string | null,"model"?: string,"output_tokens"?: number,"steps"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_usage_household_id_fkey"
+      columns: ["household_id"]
+isOneToOne: false
+      referencedRelation: "households"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ai_usage_member_id_fkey"
+      columns: ["member_id"]
+isOneToOne: false
+      referencedRelation: "family_members"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"calendar_links": {
                   Row: {
                     "calendar_event_id": string,"event_id": string,"household_id": string,"occurrence_date": string,"signature": string,"starts_at": string,"target": string,"updated_at": string
                   }
@@ -411,7 +437,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "action_status": "pending"|"confirmed"|"cancelled"|"failed","event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","kid_request_status": "pending"|"approved"|"denied"|"used","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child","message_role": "user"|"assistant","task_status": "open"|"done"
+            "action_status": "pending"|"confirmed"|"cancelled"|"failed","event_status": "pending"|"approved"|"rejected","event_type": "school"|"sport"|"appointment"|"social"|"other","event_visibility": "parent_only"|"child","homework_status": "todo"|"in_progress"|"done","kid_request_status": "pending"|"approved"|"denied"|"used","meal_type": "breakfast"|"lunch"|"dinner"|"snack","member_role": "parent"|"child"|"helper","message_role": "user"|"assistant","task_status": "open"|"done"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -527,7 +553,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "action_status": ["pending", "confirmed", "cancelled", "failed"],"event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"kid_request_status": ["pending", "approved", "denied", "used"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
+            "action_status": ["pending", "confirmed", "cancelled", "failed"],"event_status": ["pending", "approved", "rejected"],"event_type": ["school", "sport", "appointment", "social", "other"],"event_visibility": ["parent_only", "child"],"homework_status": ["todo", "in_progress", "done"],"kid_request_status": ["pending", "approved", "denied", "used"],"meal_type": ["breakfast", "lunch", "dinner", "snack"],"member_role": ["parent", "child", "helper"],"message_role": ["user", "assistant"],"task_status": ["open", "done"]
           }
         }
 } as const

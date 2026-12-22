@@ -16,7 +16,8 @@ export function MorningCard({
   name: string | undefined;
   now: Date;
   summary: string;
-  onPlan: (evening: boolean) => void;
+  /** Omitted for helpers, who don't use the assistant. */
+  onPlan?: (evening: boolean) => void;
 }) {
   const theme = useTheme();
   const hour = now.getHours();
@@ -37,6 +38,7 @@ export function MorningCard({
         <Text style={styles.emoji}>{emoji}</Text>
       </View>
       <ThemedText style={styles.summary}>{summary}</ThemedText>
+      {onPlan && (
       <Pressable
         accessibilityRole="button"
         onPress={() => onPlan(evening)}
@@ -45,6 +47,7 @@ export function MorningCard({
           ✨ {evening ? 'Plan tomorrow' : 'Plan my day'}
         </ThemedText>
       </Pressable>
+      )}
     </View>
   );
 }

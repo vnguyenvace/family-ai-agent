@@ -40,6 +40,8 @@ export default function TodayScreen() {
   const theme = useTheme();
   const { member } = useSession();
   const isParent = member?.role === 'parent';
+  const isChild = member?.role === 'child';
+  const isHelper = member?.role === 'helper'; // sees only what's assigned to them; no assistant
   const [events, setEvents] = useState<Row[]>([]);
   const [waiting, setWaiting] = useState<PendingEvent[]>([]); // events children added, for a parent to OK
   const [refreshing, setRefreshing] = useState(false);
@@ -152,12 +154,12 @@ export default function TodayScreen() {
     }
   }
 
-  /** A quick to-do for the person adding it, due today. */
-  async function addTodo(title: string) {
+  /** A quick to-do, due today: for the person adding it, or someone a parent picks. */
+  async function addTodo(title: string, ownerId?: string) {
     if (!member) return false;
     const { data, error } = await supabase
       .from('tasks')
-      .insert({ household_id: member.household_id, owner_id: member.id, title, due_at: endOfToday(new Date()) })
+      .insert({ household_id: member.household_id, owner_id: ownerId ?? member.id, title, due_at: endOfToday(new Date()) })
       .select('id, title, due_at, status, owner_id, updated_at')
       .single();
     if (error || !data) {
@@ -194,7 +196,7 @@ export default function TodayScreen() {
                   name={member?.nickname}
                   now={loadedAt}
                   summary={summaryLine(todayEvents.length, todos, member?.id, isParent)}
-                  onPlan={planDay}
+                  onPlan={isHelper ? undefined : planDay}
                 />
 
                 <View style={styles.sectionHead}>
@@ -209,7 +211,14 @@ export default function TodayScreen() {
                 </View>
                 <TodayStrip events={todayEvents} later={later} pendingLabel={pendingLabel} />
 
-                <TodoChecklist items={todos} meId={member?.id} isParent={isParent} onToggle={toggle} onAdd={addTodo} />
+                <TodoChecklist
+                  items={todos}
+                  meId={member?.id}
+                  isParent={isParent}
+                  onToggle={toggle}
+                  assignees={isParent ? [...people.filter((p) => p.id === member?.id), ...people.filter((p) => p.id !== member?.id && p.role !== 'parent')] : []}
+                  onAdd={addTodo}
+                />
 
                 {waiting.length > 0 && (
                   <View style={styles.waiting}>
@@ -263,9 +272,9 @@ export default function TodayScreen() {
                 </ThemedText>
               )
             }
-            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={!isParent} />}
+            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={isChild} />}
           />
-          <AskBar suggestions={suggestionsFor(member?.role)} names={names} />
+          {!isHelper && <AskBar suggestions={suggestionsFor(member?.role)} names={names} />}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>

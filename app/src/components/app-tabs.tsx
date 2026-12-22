@@ -2,10 +2,12 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
+import { useSession } from '@/lib/session';
 
 export default function AppTabs() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const helper = useSession().member?.role === 'helper'; // helpers don't use the assistant
 
   return (
     <NativeTabs
@@ -17,7 +19,7 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Icon sf="calendar" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="chat">
+      <NativeTabs.Trigger name="chat" hidden={helper}>
         <NativeTabs.Trigger.Label>Chat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="bubble.left.and.bubble.right.fill" />
       </NativeTabs.Trigger>

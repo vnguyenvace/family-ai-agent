@@ -188,7 +188,7 @@ export default function CalendarScreen() {
               </ThemedText>
             </View>
             {(byDate.get(selected) ?? []).map((item) => (
-              <EventRow key={`${item.event_id}:${item.occurrence_date}`} item={item} pendingLabel={pendingLabel} emoji={!isParent} />
+              <EventRow key={`${item.event_id}:${item.occurrence_date}`} item={item} pendingLabel={pendingLabel} emoji={member?.role === 'child'} />
             ))}
             {!loading && !(byDate.get(selected) ?? []).length && (
               <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
@@ -213,7 +213,7 @@ export default function CalendarScreen() {
                 </ThemedText>
               </ThemedView>
             )}
-            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={!isParent} />}
+            renderItem={({ item }) => <EventRow item={item} pendingLabel={pendingLabel} emoji={member?.role === 'child'} />}
             ListEmptyComponent={
               loading ? undefined : (
                 <ThemedText type="small" themeColor="textSecondary" style={styles.emptyList}>

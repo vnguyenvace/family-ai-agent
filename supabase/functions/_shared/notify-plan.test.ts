@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 
-import { type NHomework, type NMember, type NOccurrence, planNotifications, pushBody, sentKey } from "./notify-plan.ts";
+import { type NHomework, type NMember, type NOccurrence, planNotifications, pushBody, reminderRecipients, sentKey } from "./notify-plan.ts";
 
 const TZ = "Australia/Sydney"; // AEDT (+11) in December
 const DAD = "dad", MUM = "mum", MIA = "mia", LEO = "leo";
@@ -116,4 +116,17 @@ Deno.test("Sunday evening review for parents", () => {
 Deno.test("push body: the first sentence, kept short", () => {
   assertEquals(pushBody("Busy Thursday: swimming at 5 and the dentist at 9. Also pack kit."), "Busy Thursday: swimming at 5 and the dentist at 9.");
   assertEquals(pushBody("x".repeat(300)).length, 168);
+});
+
+Deno.test("reminders: helpers get events assigned to them, and nothing else", () => {
+  const MAI = "mai";
+  const fam: NMember[] = [...members, { id: MAI, nickname: "Mai", role: "helper" }];
+  const sorted = (a: string[]) => [...a].sort();
+  // A parent-only pickup assigned to the helper: parents and the helper.
+  assertEquals(sorted(reminderRecipients(occ({ visibility: "parent_only", member_ids: [MAI] }), fam)), sorted([DAD, MUM, MAI]));
+  // A child's event the helper takes them to: the child and the helper.
+  assertEquals(sorted(reminderRecipients(occ({ visibility: "child", member_ids: [MIA, MAI] }), fam)), sorted([MIA, MAI]));
+  // Parent-only events not assigned to the helper, and whole-family events, don't reach them.
+  assertEquals(sorted(reminderRecipients(occ({ visibility: "parent_only", member_ids: [MIA] }), fam)), sorted([DAD, MUM]));
+  assertEquals(sorted(reminderRecipients(occ({ visibility: "child", member_ids: [] }), fam)), sorted([DAD, MUM]));
 });

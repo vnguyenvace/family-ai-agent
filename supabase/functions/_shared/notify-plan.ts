@@ -9,7 +9,7 @@ export const LATE_LIMIT_MS = 15 * 60_000;
 const BRIEFING_WINDOW_HOURS = 4;
 const EVENING_WINDOW_HOURS = 3;
 
-export type NMember = { id: string; nickname: string; role: "parent" | "child" };
+export type NMember = { id: string; nickname: string; role: "parent" | "child" | "helper" };
 export type NOccurrence = {
   event_id: string;
   occurrence_date: string;
@@ -57,10 +57,14 @@ const inWindow = (nowMin: number, start: string, hours: number) =>
 const isSunday = (now: Date, timezone: string) =>
   new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(now) === "Sun";
 
-/** Who gets a reminder: kids for their own events; parents for logistics and their own events. */
+/**
+ * Who gets a reminder: kids for their own events; parents for logistics and their own events;
+ * helpers for events assigned to them (whatever the visibility).
+ */
 export function reminderRecipients(o: NOccurrence, members: NMember[]): string[] {
   const parents = members.filter((m) => m.role === "parent").map((m) => m.id);
-  if (o.visibility === "parent_only") return [...new Set([...parents, ...o.member_ids.filter((id) => parents.includes(id))])];
+  const helpers = members.filter((m) => m.role === "helper").map((m) => m.id);
+  if (o.visibility === "parent_only") return [...new Set([...parents, ...o.member_ids.filter((id) => helpers.includes(id))])];
   if (!o.member_ids.length) return parents; // whole-family event
   return o.member_ids.filter((id) => members.some((m) => m.id === id));
 }

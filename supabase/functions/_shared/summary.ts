@@ -61,7 +61,12 @@ export function factsText(f: SummaryFacts): string {
   return lines.join("\n");
 }
 
-export async function writeSummary(anthropic: Anthropic, model: string, facts: SummaryFacts): Promise<string> {
+/** The summary text, and the response it came from (for its token usage). */
+export async function writeSummary(
+  anthropic: Anthropic,
+  model: string,
+  facts: SummaryFacts,
+): Promise<{ text: string; response: Anthropic.Beta.BetaMessage }> {
   const ask = facts.kind === "briefing"
     ? "Write this morning's briefing for the parents."
     : "Write the Sunday evening review of the week ahead for the parents, including anything to buy, sign or prepare.";
@@ -81,5 +86,5 @@ export async function writeSummary(anthropic: Anthropic, model: string, facts: S
     .join("")
     .trim();
   if (!text) throw new Error("empty summary");
-  return text;
+  return { text, response };
 }

@@ -9,6 +9,7 @@ import { withSupabase } from "@supabase/server";
 import { type NHomework, type NMember, type NOccurrence, planNotifications, pushBody, sentKey } from "../_shared/notify-plan.ts";
 import { deliver } from "../_shared/push.ts";
 import { writeSummary } from "../_shared/summary.ts";
+import { addStep, newTally, recordUsage } from "../_shared/usage.ts";
 import { addDays, localDate, localToUtc } from "../_shared/time.ts";
 
 const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
@@ -113,7 +114,7 @@ async function runHousehold(
         .gte("date", today).lte("date", job.kind === "briefing" ? today : weekEnd).order("date"),
     ]);
 
-    const text = await writeSummary(anthropic, MODEL, {
+    const { text, response } = await writeSummary(anthropic, MODEL, {
       kind: job.kind,
       timezone: tz,
       now,
@@ -123,6 +124,11 @@ async function runHousehold(
       tasks: tasks ?? [],
       meals: meals ?? [],
     });
+
+    // Billed even on a dry run, so always counted.
+    const tally = newTally(MODEL);
+    addStep(tally, response);
+    await recordUsage(admin, { ...tally, household_id: hh.id, member_id: null, kind: "summary" });
 
     const title = job.kind === "briefing" ? "Today" : "The week ahead";
     const sent = await deliver(

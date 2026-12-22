@@ -22,6 +22,7 @@ import {
   toApiHistory,
 } from "../_shared/agent.ts";
 import { buildTools, type Me, type MemberRef, type ToolContext } from "../_shared/tools.ts";
+import { addStep, newTally, recordUsage } from "../_shared/usage.ts";
 
 const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
 const RATE_LIMIT = { messages: 20, windowMinutes: 10 };
@@ -159,6 +160,8 @@ export default {
     const answer = async (onText?: (delta: string) => void, onStatus?: (status: string) => void) => {
       toolCtx.onStatus = onStatus;
       let reply: string;
+      const tally = newTally(MODEL); // every Claude call in this reply, for cost per family
+      let failed = true;
       try {
         const runner = anthropic.beta.messages.toolRunner({
           model: MODEL,
@@ -192,7 +195,7 @@ export default {
             streamed += delta;
             onText?.(delta);
           });
-          await turn.finalMessage();
+          addStep(tally, await turn.finalMessage());
         }
         const final = await runner.done();
 
@@ -208,8 +211,9 @@ export default {
           stop_reason: final.stop_reason,
           tools: toolCtx.log.map((l) => `${l.tool}:${l.ok ? "ok" : "error"}`),
           proposals: toolCtx.proposals.length,
-          usage: final.usage,
+          usage: tally, // all steps of this reply
         }));
+        failed = false;
       } catch (err) {
         await logTools(admin, me, toolCtx);
         if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError) {
@@ -221,6 +225,9 @@ export default {
           throw new ChatError(502, "The assistant had a problem answering. Please try again.");
         }
         throw err;
+      } finally {
+        // Steps that ran before an error were still billed.
+        await recordUsage(admin, { ...tally, household_id: me.household_id, member_id: me.id, kind: "chat", had_image: hasImage, failed });
       }
 
       const { data: saved, error: replyError } = await admin

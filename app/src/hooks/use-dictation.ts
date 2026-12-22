@@ -23,6 +23,7 @@ export function useDictation({
   onAutoSend,
   hints = [],
   onVolume,
+  autoSendMs,
 }: {
   setText: (text: string) => void;
   /** Called with the full text after the pause set in Settings (if auto-send is on). */
@@ -31,6 +32,8 @@ export function useDictation({
   hints?: string[];
   /** How loud the person is speaking, 0 (silence) to 1, about 10 times a second. */
   onVolume?: (level: number) => void;
+  /** Pause before auto-send, overriding Settings (the voice view always sends by itself). */
+  autoSendMs?: number;
 }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +54,10 @@ export function useDictation({
     if (!mine.current) return;
     mine.current = false;
     setListening(false);
+    // If iOS stopped listening by itself while an auto-send was waiting, send now rather than lose it.
+    const waiting = silence.current !== null;
     clearSilence();
+    if (waiting && onAutoSend && latest.current.trim()) onAutoSend(latest.current);
   });
   useSpeechRecognitionEvent('result', (event) => {
     if (!mine.current) return;
@@ -60,7 +66,7 @@ export function useDictation({
     latest.current = base.current ? `${base.current} ${spoken}` : spoken;
     setText(latest.current);
     // Hands-free: once the person pauses long enough, stop listening and send.
-    const wait = getAutoSendMs();
+    const wait = autoSendMs ?? getAutoSendMs();
     if (wait && onAutoSend) {
       clearSilence();
       silence.current = setTimeout(() => {

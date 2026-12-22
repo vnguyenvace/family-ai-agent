@@ -1,14 +1,20 @@
 import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  useColorScheme,
+  View,
+} from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withRepeat,
-  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,12 +25,25 @@ import { useDictation } from "@/hooks/use-dictation";
 import { useTheme } from "@/hooks/use-theme";
 import { getAutoSendMs } from "@/lib/voice-settings";
 
-const ORB = 190;
+const ORB = 200;
+/** Silence that ends a spoken message, unless a different pause is chosen in Settings. */
+const DEFAULT_PAUSE_MS = 3000;
+
+// The orb's light: soft blue into the nBOT navy, with pink and lavender swirling inside.
+const ORB_FILL =
+  "radial-gradient(circle at 35% 30%, #F4F7FF 0%, #B9CCF4 28%, #7F9FDC 62%, #3B5B92 100%)";
+const SWIRL_PINK =
+  "radial-gradient(circle at 50% 50%, rgba(246,188,214,0.85) 0%, rgba(246,188,214,0) 62%)";
+const SWIRL_LAVENDER =
+  "radial-gradient(circle at 50% 50%, rgba(196,178,246,0.9) 0%, rgba(196,178,246,0) 60%)";
+const SWIRL_AQUA =
+  "radial-gradient(circle at 50% 50%, rgba(168,226,240,0.7) 0%, rgba(168,226,240,0) 58%)";
+const GLOSS =
+  "radial-gradient(circle at 32% 24%, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.15) 22%, rgba(255,255,255,0) 40%)";
 
 /**
- * Full-screen voice mode: a glowing orb that swells with the person's voice and
- * shows their words as they speak. Send hands the text back; nothing is sent
- * without Send (or the auto-send pause set in Settings).
+ * Hands-free voice mode: a glowing orb that listens, swells with the person's voice and
+ * sends by itself after a short pause. Cancel stops without sending.
  */
 export function VoiceOverlay({
   visible,
@@ -38,14 +57,18 @@ export function VoiceOverlay({
   onSend: (text: string) => void;
 }) {
   const theme = useTheme();
+  const dark = useColorScheme() === "dark";
   const reduceMotion = useReducedMotion();
   const [text, setText] = useState("");
+  const pauseMs = getAutoSendMs() || DEFAULT_PAUSE_MS;
 
   // Voice level 0..1, eased so the orb moves smoothly rather than jittering.
   const level = useSharedValue(0);
   const onVolume = useCallback(
     (v: number) => {
-      level.set(withTiming(v, { duration: 140 }));
+      level.set(
+        withTiming(v, { duration: 160, easing: Easing.out(Easing.quad) }),
+      );
     },
     [level],
   );
@@ -61,6 +84,7 @@ export function VoiceOverlay({
     setText,
     hints,
     onVolume,
+    autoSendMs: pauseMs,
     onAutoSend: finish,
   });
 
@@ -76,76 +100,90 @@ export function VoiceOverlay({
     finish(text);
   }
 
-  // Slow breathing and two orbiting rings, always gentle; still when Reduce Motion is on.
+  // Always-on gentle motion: breathing, colours swirling inside, ripples while speaking.
   const breath = useSharedValue(0);
-  const spinA = useSharedValue(0);
-  const spinB = useSharedValue(0);
+  const swirl = useSharedValue(0);
+  const ripple = useSharedValue(0);
+  const ripple2 = useSharedValue(0);
   useEffect(() => {
     if (!visible || reduceMotion) return;
     breath.set(
       withRepeat(
-        withSequence(
-          withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }),
+        -1,
+        true,
+      ),
+    );
+    swirl.set(
+      withRepeat(withTiming(1, { duration: 14000, easing: Easing.linear }), -1),
+    );
+    ripple.set(
+      withRepeat(
+        withTiming(1, { duration: 1800, easing: Easing.out(Easing.quad) }),
+        -1,
+      ),
+    );
+    ripple2.set(
+      withDelay(
+        900,
+        withRepeat(
+          withTiming(1, { duration: 1800, easing: Easing.out(Easing.quad) }),
+          -1,
         ),
-        -1,
-      ),
-    );
-    spinA.set(
-      withRepeat(
-        withTiming(360, { duration: 9000, easing: Easing.linear }),
-        -1,
-      ),
-    );
-    spinB.set(
-      withRepeat(
-        withTiming(-360, { duration: 13000, easing: Easing.linear }),
-        -1,
       ),
     );
     return () => {
-      cancelAnimation(breath);
-      cancelAnimation(spinA);
-      cancelAnimation(spinB);
+      [breath, swirl, ripple, ripple2].forEach((v) => {
+        cancelAnimation(v);
+        v.set(0);
+      });
     };
-  }, [visible, reduceMotion, breath, spinA, spinB]);
+  }, [visible, reduceMotion, breath, swirl, ripple, ripple2]);
 
-  const core = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + breath.get() * 0.03 + level.get() * 0.12 }],
+  const orbStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + breath.get() * 0.025 + level.get() * 0.09 }],
   }));
-  const haloNear = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + breath.get() * 0.04 + level.get() * 0.25 }],
-    opacity: 0.16 + level.get() * 0.24,
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: 0.45 + breath.get() * 0.1 + level.get() * 0.45,
+    transform: [{ scale: 1 + breath.get() * 0.04 + level.get() * 0.22 }],
   }));
-  const haloFar = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + breath.get() * 0.05 + level.get() * 0.45 }],
-    opacity: 0.08 + level.get() * 0.12,
-  }));
-  const ringA = useAnimatedStyle(() => ({
-    transform: [
-      { rotateZ: `${spinA.get()}deg` },
-      { scaleY: 0.34 },
-      { scale: 1 + level.get() * 0.1 },
-    ],
-  }));
-  const ringB = useAnimatedStyle(() => ({
-    transform: [
-      { rotateZ: `${60 + spinB.get()}deg` },
-      { scaleY: 0.28 },
-      { scale: 1 + level.get() * 0.14 },
-    ],
-  }));
+  // Swirling colour clouds inside the orb, each circling at its own speed and distance.
+  const cloud = (turns: number, radius: number, phase: number) => {
+    "worklet";
+    const a = (swirl.get() * turns + phase) * Math.PI * 2;
+    return {
+      transform: [
+        { translateX: Math.cos(a) * radius },
+        { translateY: Math.sin(a) * radius },
+      ],
+    };
+  };
+  const pinkStyle = useAnimatedStyle(() => cloud(1, ORB * 0.22, 0));
+  const lavenderStyle = useAnimatedStyle(() => cloud(-1, ORB * 0.2, 0.35));
+  const aquaStyle = useAnimatedStyle(() => cloud(2, ORB * 0.16, 0.7));
+  // Ripples spread out only while the person is speaking.
+  const rippleStyle = (p: typeof ripple) => {
+    "worklet";
+    return {
+      opacity: (1 - p.get()) * Math.min(1, level.get() * 2.2) * 0.6,
+      transform: [{ scale: 1 + p.get() * 0.55 }],
+    };
+  };
+  const ripple1Style = useAnimatedStyle(() => rippleStyle(ripple));
+  const ripple2Style = useAnimatedStyle(() => rippleStyle(ripple2));
 
   const listening = dictation.listening;
-  const label = dictation.error
+  const seconds = Math.round(pauseMs / 1000);
+  const prompt = dictation.error
     ? dictation.error
     : listening
       ? text
-        ? ""
-        : "I'm listening…"
+        ? `I'll send it when you pause for ${seconds} s`
+        : "Go ahead, I'm listening"
       : text
         ? "Tap the orb to keep talking"
         : "Tap the orb to talk";
+  const glowColor = dark ? "rgba(142,167,214,0.55)" : "rgba(110,143,214,0.45)";
 
   return (
     <Modal
@@ -158,12 +196,6 @@ export function VoiceOverlay({
     >
       <View style={[styles.flex, { backgroundColor: theme.background }]}>
         <SafeAreaView style={styles.flex} edges={["top", "bottom"]}>
-          <View style={styles.top}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              VOICE
-            </ThemedText>
-          </View>
-
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={listening ? "Listening" : "Start listening"}
@@ -173,85 +205,78 @@ export function VoiceOverlay({
           >
             <Animated.View
               style={[
-                styles.circle,
-                styles.haloFar,
-                { backgroundColor: theme.accent },
-                haloFar,
+                styles.round,
+                styles.ripple,
+                { borderColor: glowColor },
+                ripple1Style,
               ]}
             />
             <Animated.View
               style={[
-                styles.circle,
-                styles.haloNear,
-                { backgroundColor: theme.accent },
-                haloNear,
+                styles.round,
+                styles.ripple,
+                { borderColor: glowColor },
+                ripple2Style,
               ]}
             />
             <Animated.View
               style={[
-                styles.circle,
-                styles.ring,
-                { borderColor: theme.accent },
-                ringA,
+                styles.round,
+                styles.glow,
+                {
+                  backgroundColor: glowColor,
+                  boxShadow: `0 0 100px 60px ${glowColor}`,
+                },
+                glowStyle,
               ]}
             />
-            <Animated.View
-              style={[
-                styles.circle,
-                styles.ring,
-                { borderColor: theme.today },
-                ringB,
-              ]}
-            />
-            <Animated.View
-              style={[
-                styles.circle,
-                styles.core,
-                { backgroundColor: theme.accent },
-                core,
-              ]}
-            >
-              {/* soft highlight for a glassy look */}
-              <View style={styles.sheen} />
-              <View style={styles.glint} />
+            <Animated.View style={[styles.round, styles.orb, orbStyle]}>
+              <Animated.View
+                style={[
+                  styles.cloud,
+                  { backgroundImage: SWIRL_LAVENDER },
+                  lavenderStyle,
+                ]}
+              />
+              <Animated.View
+                style={[
+                  styles.cloud,
+                  { backgroundImage: SWIRL_PINK },
+                  pinkStyle,
+                ]}
+              />
+              <Animated.View
+                style={[
+                  styles.cloud,
+                  styles.cloudSmall,
+                  { backgroundImage: SWIRL_AQUA },
+                  aquaStyle,
+                ]}
+              />
+              <View
+                style={[StyleSheet.absoluteFill, { backgroundImage: GLOSS }]}
+              />
               {!listening && (
-                <SymbolView
-                  name="mic.fill"
-                  size={40}
-                  tintColor={theme.onAccent}
-                />
+                <SymbolView name="mic.fill" size={40} tintColor="#FFFFFF" />
               )}
             </Animated.View>
           </Pressable>
 
           <View style={styles.words}>
-            {!!label && (
-              <ThemedText
-                type="smallBold"
-                style={[
-                  styles.center,
-                  {
-                    color: dictation.error ? theme.danger : theme.textSecondary,
-                  },
-                ]}
-              >
-                {label}
-              </ThemedText>
-            )}
             {!!text && (
               <ThemedText style={styles.transcript} numberOfLines={5}>
                 {text}
               </ThemedText>
             )}
-            {listening && getAutoSendMs() ? (
-              <ThemedText
-                type="small"
-                themeColor="textSecondary"
-                style={styles.center}
-              >
-                {"Pause when you're done and I'll send it"}
-              </ThemedText>
-            ) : null}
+            <ThemedText
+              type={text ? "small" : "smallBold"}
+              style={[
+                styles.center,
+                { color: dictation.error ? theme.danger : theme.textSecondary },
+              ]}
+            >
+              {prompt}
+            </ThemedText>
           </View>
 
           <View style={styles.buttons}>
@@ -260,7 +285,7 @@ export function VoiceOverlay({
               accessibilityLabel="Cancel"
               onPress={cancel}
               style={({ pressed }) => [
-                styles.round,
+                styles.button,
                 {
                   backgroundColor: theme.backgroundElement,
                   opacity: pressed ? 0.6 : 1,
@@ -271,14 +296,14 @@ export function VoiceOverlay({
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Send"
+              accessibilityLabel="Send now"
               disabled={!text.trim()}
               onPress={send}
               style={({ pressed }) => [
-                styles.round,
+                styles.button,
                 {
                   backgroundColor: theme.accent,
-                  opacity: !text.trim() ? 0.35 : pressed ? 0.6 : 1,
+                  opacity: !text.trim() ? 0.3 : pressed ? 0.6 : 1,
                 },
               ]}
             >
@@ -297,58 +322,39 @@ export function VoiceOverlay({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  top: { alignItems: "center", paddingTop: Spacing.three },
   stage: { flex: 1, alignItems: "center", justifyContent: "center" },
-  circle: {
+  round: {
     position: "absolute",
+    width: ORB,
+    height: ORB,
+    borderRadius: ORB / 2,
+  },
+  ripple: { borderWidth: 1.5 },
+  glow: { width: ORB * 0.78, height: ORB * 0.78, borderRadius: ORB },
+  orb: {
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
+    backgroundImage: ORB_FILL,
   },
-  core: { width: ORB, height: ORB, borderRadius: ORB / 2 },
-  // A soft white glint and a smaller bright spot give the orb a glassy, lit look in light and dark mode.
-  sheen: {
-    position: 'absolute',
-    width: ORB * 0.62,
-    height: ORB * 0.36,
-    borderRadius: ORB,
-    top: ORB * 0.1,
+  cloud: {
+    position: "absolute",
+    width: ORB * 1.05,
+    height: ORB * 1.05,
+    left: -ORB * 0.02,
+    top: -ORB * 0.02,
+  },
+  cloudSmall: {
+    width: ORB * 0.8,
+    height: ORB * 0.8,
     left: ORB * 0.1,
-    backgroundColor: '#FFFFFF',
-    opacity: 0.16,
-    transform: [{ rotate: '-28deg' }],
+    top: ORB * 0.1,
   },
-  glint: {
-    position: 'absolute',
-    width: ORB * 0.16,
-    height: ORB * 0.1,
-    borderRadius: ORB,
-    top: ORB * 0.2,
-    left: ORB * 0.24,
-    backgroundColor: '#FFFFFF',
-    opacity: 0.35,
-    transform: [{ rotate: '-28deg' }],
-  },
-  haloNear: { width: ORB * 1.35, height: ORB * 1.35, borderRadius: ORB },
-  haloFar: { width: ORB * 1.8, height: ORB * 1.8, borderRadius: ORB },
-  ring: {
-    width: ORB * 1.45,
-    height: ORB * 1.45,
-    borderRadius: ORB,
-    borderWidth: 2,
-    opacity: 0.55,
-    overflow: "visible",
-  },
-  words: {
-    minHeight: 150,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.two,
-    justifyContent: "flex-start",
-  },
+  words: { minHeight: 160, paddingHorizontal: Spacing.four, gap: Spacing.two },
   center: { textAlign: "center" },
   transcript: {
-    fontSize: 22,
-    lineHeight: 30,
+    fontSize: 24,
+    lineHeight: 32,
     fontWeight: "600",
     textAlign: "center",
   },
@@ -358,7 +364,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.five,
     paddingBottom: Spacing.four,
   },
-  round: {
+  button: {
     width: 64,
     height: 64,
     borderRadius: 32,

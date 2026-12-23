@@ -1,6 +1,6 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Link, router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -32,6 +32,7 @@ import { suggestionsFor } from '@/lib/suggestions';
 import { EVENT_TEMPLATES, type EventTemplate, repeatLabel, TODO_TEMPLATES, type TodoTemplate } from '@/lib/templates';
 import { supabase } from '@/lib/supabase';
 import { useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
+import { syncNextUpWidget } from '@/lib/widget-sync';
 import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow, type TodoItem } from '@/lib/todos';
 
 type PendingEvent = {
@@ -156,7 +157,7 @@ export default function TodayScreen() {
 
   const sections = useMemo(() => groupByDay(events, loadedAt, deviceTimeZone, DAYS), [events, loadedAt]);
 
-  const todayEvents = sections[0]?.data ?? [];
+  const todayEvents = useMemo(() => sections[0]?.data ?? [], [sections]);
   const comingUp = sections.slice(1);
   // A whole empty week reads better as one line than six "Nothing planned".
   const weekEmpty = comingUp.every((d) => !d.data.length);
@@ -196,6 +197,16 @@ export default function TodayScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- listTasks is derived from tasks
     [tasks, homework, people, loadedAt, isParent],
   );
+
+  // Keep the Home Screen / Lock Screen widget in step with what Today shows.
+  useEffect(() => {
+    if (!member) return;
+    syncNextUpWidget(
+      todayEvents,
+      later,
+      todos.filter((t) => !t.done && !t.pending && (t.who === null || t.who.id === member.id)).map((t) => t.title),
+    );
+  }, [todayEvents, later, todos, member]);
 
   /** Tick off (or un-tick) a to-do or homework; shown at once, undone if saving fails. */
   async function toggle(item: TodoItem) {

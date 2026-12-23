@@ -325,12 +325,13 @@ export default function ChatScreen() {
     if (!attachedParam || loading || tookAttachment.current === attachedParam) return;
     tookAttachment.current = attachedParam;
     const picked = takeHandedOverAttachment();
-    if (!picked) return;
+    if (!picked && !note) return;
     // After this render, like questions from Today below.
     setTimeout(() => {
       newChat();
       setPhoto(picked);
       setDraft(note ?? "");
+      if (!picked) setComposerFocused(true); // shared text: open the box, ready to send
     }, 0);
   }, [attachedParam, note, loading]);
 

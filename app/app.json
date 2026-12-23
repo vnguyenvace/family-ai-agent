@@ -91,7 +91,44 @@
           "microphonePermission": "nBOT uses the microphone so you can talk to the assistant instead of typing.",
           "barcodeScannerEnabled": true
         }
-      ]
+      ],
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "NextUp",
+              "displayName": "nBOT · Next up",
+              "description": "What's next today, and your to-dos.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular",
+                  "accessoryInline"
+                ]
+              },
+              "android": null
+            }
+          ]
+        }
+      ],
+      "./plugins/share-name",
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsImageWithMaxCount": 1,
+            "NSExtensionActivationSupportsFileWithMaxCount": 1
+          },
+          "iosShareExtensionName": "nBOT Share",
+          "disableAndroid": true
+        }
+      ],
+      "./plugins/app-intents"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -46,9 +46,12 @@ export async function pickFrom(source: 'camera' | 'library' | 'file'): Promise<P
   return shrink(result.assets[0]);
 }
 
-async function shrink(asset: ImagePicker.ImagePickerAsset): Promise<PickedPhoto> {
-  const context = ImageManipulator.manipulate(asset.uri);
-  if (asset.width > MAX_WIDTH) context.resize({ width: MAX_WIDTH });
+const shrink = (asset: ImagePicker.ImagePickerAsset) => photoFromUri(asset.uri, asset.width);
+
+/** A photo at `uri` (e.g. shared from another app), shrunk to a JPEG for the agent. */
+export async function photoFromUri(uri: string, width: number): Promise<PickedPhoto> {
+  const context = ImageManipulator.manipulate(uri);
+  if (!width || width > MAX_WIDTH) context.resize({ width: MAX_WIDTH });
   const ref = await context.renderAsync();
   const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
   if (!saved.base64) throw new Error('Could not read that photo.');
@@ -59,10 +62,16 @@ async function shrink(asset: ImagePicker.ImagePickerAsset): Promise<PickedPhoto>
 async function pickPdf(): Promise<PickedPhoto | null> {
   const picked = await File.pickFileAsync({ mimeTypes: 'application/pdf' });
   if (picked.canceled) return null;
-  const file = picked.result;
+  return readPdf(picked.result, picked.result.name);
+}
+
+/** A PDF at `uri` (e.g. shared from Mail or Files). */
+export const pdfFromUri = (uri: string, name: string) => readPdf(new File(uri), name);
+
+async function readPdf(file: File, name: string): Promise<PickedPhoto> {
   if (file.size > MAX_FILE_BYTES) throw new Error('That file is too large. Files up to 5 MB work.');
   const data = await file.base64();
-  return { kind: 'file', name: file.name, document: { media_type: 'application/pdf', data, name: file.name } };
+  return { kind: 'file', name, document: { media_type: 'application/pdf', data, name } };
 }
 
 // Handing an attachment picked on Today over to Chat (too large for a route parameter).

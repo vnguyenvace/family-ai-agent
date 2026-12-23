@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { ShareIntentProvider } from 'expo-share-intent';
 import { useColorScheme } from 'react-native';
 
 import { SessionProvider, useSession } from '@/lib/session';
@@ -40,9 +41,12 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <SessionProvider>
-        <RootNavigator />
-      </SessionProvider>
+      {/* "Share to nBOT" from other apps; handled in (tabs) once signed in. */}
+      <ShareIntentProvider>
+        <SessionProvider>
+          <RootNavigator />
+        </SessionProvider>
+      </ShareIntentProvider>
     </ThemeProvider>
   );
 }

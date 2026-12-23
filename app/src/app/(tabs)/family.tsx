@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppVersion } from '@/components/app-version';
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
 import { Button, ErrorText, Field } from '@/components/form';
 import { VoiceSection } from '@/components/voice-section';
@@ -411,6 +412,7 @@ export default function FamilyScreen() {
                 Delete my account
               </ThemedText>
             </Pressable>
+            <AppVersion />
           </View>
         </ScrollView>
       <TopFade />

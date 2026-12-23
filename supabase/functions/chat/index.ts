@@ -27,6 +27,7 @@ import {
   toApiHistory,
 } from "../_shared/agent.ts";
 import { buildTools, type Me, type MemberRef, type ToolContext } from "../_shared/tools.ts";
+import { checkPdf, cleanFileName } from "../_shared/document.ts";
 import { addStep, newTally, recordUsage } from "../_shared/usage.ts";
 
 const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
@@ -65,8 +66,21 @@ export default {
       if (image.data.length > MAX_IMAGE_BASE64) return error(413, "That photo is too large. Try a smaller one.");
     }
     const hasImage = !!image;
+    // A PDF (newsletter, timetable…): read like a photo, never stored.
+    const doc = body?.document;
+    let docName = "";
+    if (doc !== undefined && doc !== null) {
+      if (hasImage) return error(400, "Attach a photo or a file, not both");
+      if (doc?.media_type !== "application/pdf" || typeof doc?.data !== "string" || !doc.data) {
+        return error(400, "document must be a PDF as base64");
+      }
+      const checked = checkPdf(doc.data);
+      if ("error" in checked) return error(413, checked.error);
+      docName = cleanFileName(doc.name);
+    }
+    const hasDoc = !!docName;
     const wantsStream = body?.stream === true;
-    if (!message && !hasImage) return error(400, "message is required");
+    if (!message && !hasImage && !hasDoc) return error(400, "message is required");
     if (message.length > MAX_MESSAGE_CHARS) return error(400, `message is longer than ${MAX_MESSAGE_CHARS} characters`);
 
     const db = ctx.supabase; // RLS as the caller
@@ -123,7 +137,7 @@ export default {
           member_id: me.id,
           // A new tutor chat (from the Tutor screen) gets tutoring instructions on every turn.
           kind: body?.mode === "tutor" ? "tutor" : "chat",
-          title: `${body?.mode === "tutor" ? "📚 " : ""}${conversationTitle(message, hasImage)}`,
+          title: `${body?.mode === "tutor" ? "📚 " : ""}${hasDoc ? `📎 ${message ? conversationTitle(message, false) : docName}` : conversationTitle(message, hasImage)}`,
         })
         .select("id, title, kind").single();
       if (convError || !data) {
@@ -204,7 +218,10 @@ export default {
       member_id: me.id,
       conversation_id: conversationId,
       role: "user",
-      content: [{ type: "text", text: hasImage ? `📷 Photo${message ? `\n${message}` : ""}` : message }],
+      content: [{
+        type: "text",
+        text: hasImage ? `📷 Photo${message ? `\n${message}` : ""}` : hasDoc ? `📎 ${docName}${message ? `\n${message}` : ""}` : message,
+      }],
     }).select("id, created_at").single();
     if (saveError) {
       console.error("save user message failed", saveError);
@@ -244,7 +261,18 @@ export default {
                 ...(hasImage
                   ? [{ type: "image" as const, source: { type: "base64" as const, media_type: image.media_type, data: image.data } }]
                   : []),
-                { type: "text", text: message || "Here's a photo.", cache_control: { type: "ephemeral" } },
+                ...(hasDoc
+                  ? [{
+                    type: "document" as const,
+                    source: { type: "base64" as const, media_type: "application/pdf" as const, data: doc.data },
+                    title: docName,
+                  }]
+                  : []),
+                {
+                  type: "text",
+                  text: message || (hasDoc ? `Here's a file: ${docName}.` : "Here's a photo."),
+                  cache_control: { type: "ephemeral" },
+                },
               ],
             },
             { role: "system", content: contextNote },
@@ -290,7 +318,7 @@ export default {
         throw err;
       } finally {
         // Steps that ran before an error were still billed.
-        await recordUsage(admin, { ...tally, household_id: me.household_id, member_id: me.id, kind: "chat", had_image: hasImage, failed });
+        await recordUsage(admin, { ...tally, household_id: me.household_id, member_id: me.id, kind: "chat", had_image: hasImage || hasDoc, failed });
       }
 
       // Follow-up chips are stored beside the text (history replays only the text).

@@ -149,7 +149,9 @@ export default function ChatScreen() {
     const optimistic: ChatMessage = {
       id: `local-${Date.now()}`,
       role: "user",
-      text: attached ? `📷 Photo${text ? `\n${text}` : ""}` : text,
+      text: attached
+        ? `${attached.kind === "photo" ? "📷 Photo" : `📎 ${attached.name}`}${text ? `\n${text}` : ""}`
+        : text,
       created_at: new Date().toISOString(),
       pending: true,
       actions: [],
@@ -164,7 +166,11 @@ export default function ChatScreen() {
       setLive({ text: "", status: "" });
       const { reply, conversation: conv } = await streamChat(
         text,
-        attached?.image,
+        attached
+          ? attached.kind === "photo"
+            ? { image: attached.image }
+            : { document: attached.document }
+          : undefined,
         {
           onText: (soFar) => setLive((l) => ({ ...l, text: soFar })),
           onStatus: (status) => setLive((l) => ({ ...l, status })),
@@ -546,21 +552,42 @@ export default function ChatScreen() {
 
           {photo && (
             <View style={styles.attachment}>
-              <Image
-                source={{ uri: photo.uri }}
-                style={styles.thumb}
-                contentFit="cover"
-              />
+              {photo.kind === "photo" ? (
+                <Image
+                  source={{ uri: photo.uri }}
+                  style={styles.thumb}
+                  contentFit="cover"
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.thumb,
+                    styles.fileThumb,
+                    { backgroundColor: theme.backgroundElement },
+                  ]}
+                >
+                  <SymbolView
+                    name="doc.text.fill"
+                    size={26}
+                    tintColor={theme.accent}
+                  />
+                </View>
+              )}
               <ThemedText
                 type="small"
                 themeColor="textSecondary"
                 style={styles.flex}
+                numberOfLines={2}
               >
-                Photo attached. Add a note if you like, then send.
+                {photo.kind === "photo"
+                  ? "Photo attached. Add a note if you like, then send."
+                  : `${photo.name} attached. Add a note if you like, then send.`}
               </ThemedText>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Remove photo"
+                accessibilityLabel={
+                  photo.kind === "photo" ? "Remove photo" : "Remove file"
+                }
                 onPress={() => setPhoto(null)}
                 hitSlop={10}
               >
@@ -588,7 +615,7 @@ export default function ChatScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add a photo"
+              accessibilityLabel="Add a photo or file"
               onPress={attach}
               disabled={sending}
               style={({ pressed }) => [
@@ -597,7 +624,7 @@ export default function ChatScreen() {
               ]}
             >
               <SymbolView
-                name="camera.circle.fill"
+                name="paperclip.circle.fill"
                 size={34}
                 tintColor={theme.textSecondary}
               />
@@ -769,6 +796,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   live: { maxWidth: "85%" },
+  fileThumb: { alignItems: "center", justifyContent: "center" },
   attachment: {
     flexDirection: "row",
     alignItems: "center",

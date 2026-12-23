@@ -1,21 +1,28 @@
+import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { ActionSheetIOS } from 'react-native';
 
-import type { ChatImage } from './chat';
+import type { ChatDocument, ChatImage } from './chat';
 
 const MAX_WIDTH = 1600; // plenty for reading a printed notice; keeps uploads around 300–600 KB
 
-export type PickedPhoto = { uri: string; image: ChatImage };
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // the server checks this too, with a 20-page limit
 
-/** Ask "Take Photo / Choose from Library", then shrink the photo to a JPEG for the agent. */
+/** What is attached to the next message: a photo (shrunk to a JPEG) or a PDF file. */
+export type PickedPhoto =
+  | { kind: 'photo'; uri: string; image: ChatImage }
+  | { kind: 'file'; name: string; document: ChatDocument };
+
+/** Ask "Take Photo / Choose from Library / Choose File", then prepare it for the agent. */
 export function pickPhoto(): Promise<PickedPhoto | null> {
   return new Promise((resolve, reject) => {
     ActionSheetIOS.showActionSheetWithOptions(
-      { options: ['Take Photo', 'Choose from Library', 'Cancel'], cancelButtonIndex: 2 },
+      { options: ['Take Photo', 'Choose from Library', 'Choose File (PDF)', 'Cancel'], cancelButtonIndex: 3 },
       async (index) => {
         try {
-          if (index === 2) return resolve(null);
+          if (index === 3) return resolve(null);
+          if (index === 2) return resolve(await pickPdf());
           let result: ImagePicker.ImagePickerResult;
           if (index === 0) {
             const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -40,5 +47,15 @@ async function shrink(asset: ImagePicker.ImagePickerAsset): Promise<PickedPhoto>
   const ref = await context.renderAsync();
   const saved = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
   if (!saved.base64) throw new Error('Could not read that photo.');
-  return { uri: saved.uri, image: { media_type: 'image/jpeg', data: saved.base64 } };
+  return { kind: 'photo', uri: saved.uri, image: { media_type: 'image/jpeg', data: saved.base64 } };
+}
+
+/** A PDF from Files, iCloud Drive or Downloads. The picker hands back a temporary copy. */
+async function pickPdf(): Promise<PickedPhoto | null> {
+  const picked = await File.pickFileAsync({ mimeTypes: 'application/pdf' });
+  if (picked.canceled) return null;
+  const file = picked.result;
+  if (file.size > MAX_FILE_BYTES) throw new Error('That file is too large. Files up to 5 MB work.');
+  const data = await file.base64();
+  return { kind: 'file', name: file.name, document: { media_type: 'application/pdf', data, name: file.name } };
 }

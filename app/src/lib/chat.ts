@@ -99,6 +99,8 @@ export async function loadChat(conversationId: string, limit = 100): Promise<Cha
 
 /** A photo for the agent to read, already shrunk on the phone. Never stored on the server. */
 export type ChatImage = { media_type: 'image/jpeg'; data: string };
+/** A PDF for the agent to read (newsletter, timetable). Never stored on the server. */
+export type ChatDocument = { media_type: 'application/pdf'; data: string; name: string };
 
 export async function sendChat(message: string, image?: ChatImage): Promise<ChatMessage> {
   const { data, error } = await supabase.functions.invoke<{ reply: Row; actions: ProposedAction[] }>('chat', {
@@ -115,7 +117,7 @@ export async function sendChat(message: string, image?: ChatImage): Promise<Chat
  */
 export async function streamChat(
   message: string,
-  image: ChatImage | undefined,
+  attachment: { image: ChatImage } | { document: ChatDocument } | undefined,
   handlers: { onText: (textSoFar: string) => void; onStatus: (status: string) => void },
   conversationId: string | null,
   /** For a new conversation: 'tutor' starts a tutor chat. */
@@ -138,7 +140,7 @@ export async function streamChat(
         message,
         stream: true,
         timezone: currentTimeZone(),
-        ...(image ? { image } : {}),
+        ...(attachment ?? {}),
         ...(conversationId ? { conversation_id: conversationId } : { new_conversation: true, mode }),
       }),
     });

@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CalendarSyncSection } from '@/components/calendar-sync-section';
 import { Button, ErrorText, Field } from '@/components/form';
@@ -9,18 +9,23 @@ import { VoiceSection } from '@/components/voice-section';
 import { QrCode } from '@/components/qr-code';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { TopFade } from '@/components/top-fade';
 import { Readable, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { inviteLink, inviteMessage } from '@/lib/invite';
 import { formatKidCode, isPin, kidSignInLink } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
+import { useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
 import { supabase, type Member } from '@/lib/supabase';
 
 type KidRequestRow = { id: string; member_id: string; created_at: string };
 
 export default function FamilyScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const tabBar = useTabBarScroll();
+  const { space: tabBarSpace } = useTabBarLayout();
   const { member, signOut } = useSession();
   const isParent = member?.role === 'parent';
   const [members, setMembers] = useState<Member[]>([]);
@@ -177,8 +182,13 @@ export default function FamilyScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <ScrollView contentContainerStyle={[styles.content, Readable]} keyboardShouldPersistTaps="handled">
+      {/* Runs under the status bar and behind the tab bar, which floats over it. */}
+        <ScrollView
+          contentContainerStyle={[styles.content, Readable, { paddingTop: insets.top + Spacing.four, paddingBottom: tabBarSpace + Spacing.three }]}
+          scrollIndicatorInsets={{ top: insets.top, bottom: tabBarSpace }}
+          onScroll={tabBar.onScroll}
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled">
           <ThemedText type="subtitle">{isParent ? 'Family' : 'Me'}</ThemedText>
 
           {requests.map((r) => {
@@ -403,7 +413,7 @@ export default function FamilyScreen() {
             </Pressable>
           </View>
         </ScrollView>
-      </SafeAreaView>
+      <TopFade />
     </ThemedView>
   );
 }

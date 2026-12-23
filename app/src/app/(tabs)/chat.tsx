@@ -39,6 +39,7 @@ import {
 } from "@/lib/chat";
 import { type PickedPhoto, pickPhoto, takeHandedOverAttachment } from "@/lib/photo";
 import { useSession } from "@/lib/session";
+import { useTabBarLayout } from "@/lib/tab-bar";
 import { hideNextLine } from "@/lib/format";
 import { tutorSuggestions, type TutorHomework } from "@/lib/tutor";
 import { helpersFor, type Helper } from "@/lib/helpers";
@@ -47,6 +48,7 @@ import { supabase } from "@/lib/supabase";
 
 export default function ChatScreen() {
   const theme = useTheme();
+  const { space: tabBarSpace } = useTabBarLayout(); // the message box sits above the floating tab bar
   const { member } = useSession();
   const [messages, setMessages] = useState<ChatMessage[]>([]); // newest first
   // The open conversation; null = a new chat that starts with the next message.
@@ -351,7 +353,7 @@ export default function ChatScreen() {
   return (
     <ThemedView style={styles.flex}>
       {/* Bottom edge: inside native tabs this includes the floating tab bar. */}
-      <SafeAreaView style={styles.flex} edges={["top", "bottom"]}>
+      <SafeAreaView style={[styles.flex, { paddingBottom: tabBarSpace }]} edges={["top"]}>
         <KeyboardAvoidingView
           style={[styles.flex, Readable]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}

@@ -1,8 +1,8 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { Link, router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Animated, KeyboardAvoidingView, Platform, Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AskBar } from '@/components/ask-bar';
 import { useEventActions } from '@/components/event-actions';
@@ -17,6 +17,7 @@ import { TodoChecklist } from '@/components/todo-checklist';
 import { TodoRequest } from '@/components/todo-request';
 import { type EditableTodo, TodoEdit } from '@/components/todo-edit';
 import { TodayStrip } from '@/components/today-strip';
+import { TopFade } from '@/components/top-fade';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Readable, Spacing } from '@/constants/theme';
@@ -30,6 +31,7 @@ import { helpersFor, type Helper } from '@/lib/helpers';
 import { suggestionsFor } from '@/lib/suggestions';
 import { EVENT_TEMPLATES, type EventTemplate, repeatLabel, TODO_TEMPLATES, type TodoTemplate } from '@/lib/templates';
 import { supabase } from '@/lib/supabase';
+import { useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
 import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow, type TodoItem } from '@/lib/todos';
 
 type PendingEvent = {
@@ -59,6 +61,11 @@ export default function TodayScreen() {
   const theme = useTheme();
   const { member } = useSession();
   const isParent = member?.role === 'parent';
+  const insets = useSafeAreaInsets();
+  // Scrolling down hides the tab bar and the ask bar together; scrolling up brings both back.
+  const tabBar = useTabBarScroll();
+  const { space: tabBarSpace } = useTabBarLayout();
+  const [askBarHeight, setAskBarHeight] = useState(64);
   const isChild = member?.role === 'child';
   const isHelper = member?.role === 'helper'; // sees only what's assigned to them; no assistant
   const [events, setEvents] = useState<Row[]>([]);
@@ -286,13 +293,20 @@ export default function TodayScreen() {
 
   return (
     <ThemedView style={styles.flex}>
-      <SafeAreaView style={styles.flex} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView style={[styles.flex, Readable]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {/* The list runs under the status bar and behind the ask bar and tab bar, which float over it. */}
           <SectionList
             sections={weekEmpty ? [] : comingUp}
             keyExtractor={(e) => `${e.event_id}:${e.occurrence_date}`}
-            contentContainerStyle={styles.list}
-            stickySectionHeadersEnabled
+            style={Readable}
+            // Day headings scroll away (they'd otherwise stick under the clock).
+            stickySectionHeadersEnabled={false}
+            contentContainerStyle={[
+              styles.list,
+              { paddingTop: insets.top + Spacing.two, paddingBottom: tabBarSpace + (isHelper ? Spacing.two : askBarHeight + Spacing.two) },
+            ]}
+            scrollIndicatorInsets={{ top: insets.top, bottom: tabBarSpace }}
+            onScroll={tabBar.onScroll}
+            scrollEventThrottle={16}
             keyboardShouldPersistTaps="handled"
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}
             ListHeaderComponent={
@@ -443,7 +457,24 @@ export default function TodayScreen() {
               <EventRow item={item} pendingLabel={pendingLabel} emoji={isChild} onPress={eventActions.open} />
             )}
           />
-          {!isHelper && <AskBar suggestions={suggestionsFor(member?.role)} names={names} />}
+          <TopFade />
+          {!isHelper && (
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              pointerEvents="box-none"
+              style={[styles.askDock, Readable, { bottom: tabBarSpace - Spacing.two }]}>
+              <Animated.View
+                style={
+                  tabBar.shown && {
+                    opacity: tabBar.shown,
+                    transform: [{ translateY: tabBar.shown.interpolate({ inputRange: [0, 1], outputRange: [tabBarSpace + askBarHeight, 0] }) }],
+                  }
+                }
+                onLayout={(e) => setAskBarHeight(e.nativeEvent.layout.height)}>
+                <AskBar suggestions={suggestionsFor(member?.role)} names={names} />
+              </Animated.View>
+            </KeyboardAvoidingView>
+          )}
           {/* Mounted only while open, so each request starts empty. */}
           {isHelper && eventTemplate && (
             <EventRequest
@@ -476,14 +507,13 @@ export default function TodayScreen() {
               }}
             />
           )}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  askDock: { position: 'absolute', left: 0, right: 0 },
   list: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.four },
   header: { gap: Spacing.three, marginBottom: Spacing.one, paddingTop: Spacing.two },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: -Spacing.one },

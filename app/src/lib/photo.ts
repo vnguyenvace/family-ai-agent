@@ -22,23 +22,28 @@ export function pickPhoto(): Promise<PickedPhoto | null> {
       async (index) => {
         try {
           if (index === 3) return resolve(null);
-          if (index === 2) return resolve(await pickPdf());
-          let result: ImagePicker.ImagePickerResult;
-          if (index === 0) {
-            const perm = await ImagePicker.requestCameraPermissionsAsync();
-            if (!perm.granted) throw new Error('Allow Camera for nBOT in Settings to take a photo.');
-            result = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 });
-          } else {
-            result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });
-          }
-          if (result.canceled || !result.assets[0]) return resolve(null);
-          resolve(await shrink(result.assets[0]));
+          resolve(await pickFrom(index === 0 ? 'camera' : index === 1 ? 'library' : 'file'));
         } catch (e) {
           reject(e);
         }
       },
     );
   });
+}
+
+/** One source straight away: the camera, the photo library, or a PDF from Files. */
+export async function pickFrom(source: 'camera' | 'library' | 'file'): Promise<PickedPhoto | null> {
+  if (source === 'file') return pickPdf();
+  let result: ImagePicker.ImagePickerResult;
+  if (source === 'camera') {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) throw new Error('Allow Camera for nBOT in Settings to take a photo.');
+    result = await ImagePicker.launchCameraAsync({ mediaTypes: 'images', quality: 1 });
+  } else {
+    result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });
+  }
+  if (result.canceled || !result.assets[0]) return null;
+  return shrink(result.assets[0]);
 }
 
 async function shrink(asset: ImagePicker.ImagePickerAsset): Promise<PickedPhoto> {

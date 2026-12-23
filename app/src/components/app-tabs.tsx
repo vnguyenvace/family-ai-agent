@@ -58,7 +58,7 @@ function FloatingBar({ helper }: { helper: boolean }) {
           </TabTrigger>
         )}
         <TabTrigger name="family" asChild>
-          <TabButton icon="person.2" label="Family" />
+          <TabButton icon="circle.grid.2x2" label="Family and settings" />
         </TabTrigger>
       </View>
       </View>

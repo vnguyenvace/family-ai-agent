@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
@@ -37,7 +38,7 @@ import {
   ChatInterrupted,
   waitForReply,
 } from "@/lib/chat";
-import { type PickedPhoto, pickPhoto, takeHandedOverAttachment } from "@/lib/photo";
+import { type PickedPhoto, pickFrom, pickPhoto, takeHandedOverAttachment } from "@/lib/photo";
 import { useSession } from "@/lib/session";
 import { useTabBarLayout } from "@/lib/tab-bar";
 import { hideNextLine } from "@/lib/format";
@@ -74,6 +75,7 @@ export default function ChatScreen() {
   const [deciding, setDeciding] = useState<string | null>(null); // action id
   const [names, setNames] = useState<string[]>([]);
   const [photo, setPhoto] = useState<PickedPhoto | null>(null); // attached, not yet sent
+  const [composerFocused, setComposerFocused] = useState(false);
   const [confirmingAll, setConfirmingAll] = useState<string | null>(null); // message id
 
   // Voice: the full-screen voice view listens and hands back the words to send.
@@ -208,6 +210,28 @@ export default function ChatScreen() {
     }
   }
 
+  /** ＋ in the message box: Family helpers, or a photo or file to attach. */
+  function openPlus() {
+    const sources = ["camera", "library", "file"] as const;
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        options: ["✨ Family helpers", "Take Photo", "Choose from Library", "Choose File (PDF)", "Cancel"],
+        cancelButtonIndex: 4,
+      },
+      async (index) => {
+        if (index === 0) return setHelpersOpen(true);
+        if (index === 4) return;
+        setError(null);
+        try {
+          const picked = await pickFrom(sources[index - 1]);
+          if (picked) setPhoto(picked);
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      },
+    );
+  }
+
   async function attach() {
     setError(null);
     try {
@@ -251,6 +275,20 @@ export default function ChatScreen() {
   }
 
   const helpers = helpersFor(member?.role);
+
+  // The message box opens up while typing (or holding a draft); Send shows only when there's something to send.
+  const composerOpen = composerFocused || draft.length > 0;
+  const canSend = (!!draft.trim() || !!photo) && !sending;
+  const sendButton = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Send"
+      onPress={() => send()}
+      style={({ pressed }) => [styles.sendButton, { backgroundColor: theme.accent }, pressed && { opacity: 0.7 }]}
+    >
+      <SymbolView name="arrow.up" size={18} weight="bold" tintColor={theme.onAccent} />
+    </Pressable>
+  );
   const [helpersOpen, setHelpersOpen] = useState(false);
 
   /** A family helper tile: send its request, or open the photo picker with its note ready. */
@@ -358,23 +396,15 @@ export default function ChatScreen() {
           style={[styles.flex, Readable]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View
-            style={[
-              styles.header,
-              { borderBottomColor: theme.backgroundSelected },
-            ]}
-          >
+          <View style={styles.header}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Your chats"
               onPress={() => setHistoryOpen(true)}
               hitSlop={8}
+              style={({ pressed }) => [styles.roundButton, { backgroundColor: theme.surface, borderColor: theme.backgroundSelected }, pressed && { opacity: 0.6 }]}
             >
-              <SymbolView
-                name="clock.arrow.circlepath"
-                size={22}
-                tintColor={theme.accent}
-              />
+              <SymbolView name="line.3.horizontal" size={20} tintColor={theme.text} />
             </Pressable>
             <ThemedText
               type="smallBold"
@@ -386,7 +416,7 @@ export default function ChatScreen() {
                   ? member?.role === "parent"
                     ? "🎓 Help me explain"
                     : "📚 Tutor"
-                  : "New chat")}
+                  : "")}
             </ThemedText>
             <Pressable
               accessibilityRole="button"
@@ -394,12 +424,9 @@ export default function ChatScreen() {
               onPress={() => newChat()}
               disabled={sending}
               hitSlop={8}
+              style={({ pressed }) => [styles.roundButton, { backgroundColor: theme.surface, borderColor: theme.backgroundSelected }, (pressed || sending) && { opacity: 0.6 }]}
             >
-              <SymbolView
-                name="square.and.pencil"
-                size={22}
-                tintColor={theme.accent}
-              />
+              <SymbolView name="square.and.pencil" size={20} tintColor={theme.text} />
             </Pressable>
           </View>
           {loading ? (
@@ -453,20 +480,18 @@ export default function ChatScreen() {
                   ) : (
                     <>
                       <ThemedText type="subtitle" style={styles.center}>
-                        How can I help?
+                        Hey{member?.nickname ? ` ${member.nickname}` : " there"} 👋
                       </ThemedText>
                       <ThemedText
-                        type="small"
                         themeColor="textSecondary"
-                        style={styles.center}
+                        style={[styles.center, styles.greetingLine]}
                       >
-                        Pick one, or just type or talk below.
+                        Where should we start?
                       </ThemedText>
-                      <HelperTiles
-                        helpers={helpers}
-                        onPick={pickHelper}
-                        layout="grid"
-                      />
+                      {/* A plain View, so the row of cards keeps its own height. */}
+                      <View>
+                        <HelperTiles helpers={helpers} onPick={pickHelper} />
+                      </View>
                     </>
                   )}
                 </View>
@@ -618,82 +643,80 @@ export default function ChatScreen() {
             </View>
           )}
 
-          <View style={styles.composer}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Family helpers"
-              onPress={() => setHelpersOpen(true)}
-              disabled={sending}
-              style={({ pressed }) => [
-                styles.send,
-                { opacity: sending || pressed ? 0.4 : 1 },
-              ]}
-            >
-              <SymbolView name="sparkles" size={26} tintColor={theme.accent} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Add a photo or file"
-              onPress={attach}
-              disabled={sending}
-              style={({ pressed }) => [
-                styles.send,
-                { opacity: sending || pressed ? 0.4 : 1 },
-              ]}
-            >
-              <SymbolView
-                name="paperclip.circle.fill"
-                size={34}
-                tintColor={theme.textSecondary}
-              />
-            </Pressable>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={photo ? "Add a note (optional)" : "Message"}
-              placeholderTextColor={theme.textSecondary}
-              multiline
-              maxLength={4000}
+          {/* At rest: ＋ · Ask anything · mic. Typing: the text on top, tools underneath, and Send once there's something to send. */}
+          <View style={styles.composerWrap}>
+            <View
               style={[
-                styles.input,
-                { backgroundColor: theme.backgroundElement, color: theme.text },
-              ]}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Speak a message"
-              onPress={openVoice}
-              disabled={sending}
-              style={({ pressed }) => [
-                styles.send,
-                { opacity: sending || pressed ? 0.4 : 1 },
+                styles.composer,
+                composerOpen && styles.composerOpen,
+                { backgroundColor: theme.surface, borderColor: theme.backgroundSelected },
               ]}
             >
-              <SymbolView
-                name="mic.circle.fill"
-                size={34}
-                tintColor={theme.textSecondary}
-              />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              onPress={() => send()}
-              disabled={(!draft.trim() && !photo) || sending}
-              style={({ pressed }) => [
-                styles.send,
-                {
-                  opacity:
-                    (!draft.trim() && !photo) || sending || pressed ? 0.4 : 1,
-                },
-              ]}
-            >
-              <SymbolView
-                name="arrow.up.circle.fill"
-                size={34}
-                tintColor={theme.accent}
-              />
-            </Pressable>
+              <View style={styles.composerRow}>
+                {!composerOpen && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add a photo or file, or Family helpers"
+                    onPress={openPlus}
+                    disabled={sending}
+                    hitSlop={6}
+                    style={({ pressed }) => [styles.tool, (pressed || sending) && { opacity: 0.4 }]}
+                  >
+                    <SymbolView name="plus" size={22} weight="medium" tintColor={theme.text} />
+                  </Pressable>
+                )}
+                <TextInput
+                  value={draft}
+                  onChangeText={setDraft}
+                  onFocus={() => setComposerFocused(true)}
+                  onBlur={() => setComposerFocused(false)}
+                  placeholder={photo ? "Add a note (optional)" : "Ask anything"}
+                  placeholderTextColor={theme.textSecondary}
+                  multiline
+                  maxLength={4000}
+                  style={[styles.input, composerOpen && styles.inputOpen, { color: theme.text }]}
+                />
+                {!composerOpen && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Speak a message"
+                    onPress={openVoice}
+                    disabled={sending}
+                    hitSlop={6}
+                    style={({ pressed }) => [styles.tool, (pressed || sending) && { opacity: 0.4 }]}
+                  >
+                    <SymbolView name="mic" size={22} weight="medium" tintColor={theme.text} />
+                  </Pressable>
+                )}
+                {!composerOpen && canSend && sendButton}
+              </View>
+              {composerOpen && (
+                <View style={styles.toolsRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add a photo or file, or Family helpers"
+                    onPress={openPlus}
+                    disabled={sending}
+                    hitSlop={6}
+                    style={({ pressed }) => [styles.tool, (pressed || sending) && { opacity: 0.4 }]}
+                  >
+                    <SymbolView name="plus" size={22} weight="medium" tintColor={theme.text} />
+                  </Pressable>
+                  <View style={styles.flex} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Speak a message"
+                    onPress={openVoice}
+                    disabled={sending}
+                    hitSlop={6}
+                    style={({ pressed }) => [styles.tool, (pressed || sending) && { opacity: 0.4 }]}
+                  >
+                    <SymbolView name="mic" size={22} weight="medium" tintColor={theme.text} />
+                  </Pressable>
+                  {canSend && sendButton}
+                </View>
+              )}
+            </View>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -774,7 +797,14 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  roundButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
   },
   headerTitle: { flex: 1, textAlign: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.two },
@@ -790,23 +820,29 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  composerWrap: { paddingHorizontal: Spacing.three, paddingTop: Spacing.one, paddingBottom: Spacing.one },
   composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: 4,
+    boxShadow: "0 4px 14px rgba(31, 42, 55, 0.08)",
   },
+  composerOpen: { borderRadius: 22, paddingTop: Spacing.two, paddingBottom: Spacing.one + 2 },
+  composerRow: { flexDirection: "row", alignItems: "center", gap: Spacing.one },
+  toolsRow: { flexDirection: "row", alignItems: "center", gap: Spacing.one, marginTop: 2 },
+  tool: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   input: {
     flex: 1,
-    borderRadius: 20,
-    paddingHorizontal: Spacing.three,
+    fontSize: 17,
+    paddingHorizontal: Spacing.one,
     paddingTop: 10,
     paddingBottom: 10,
-    fontSize: 16,
-    maxHeight: 140,
+    maxHeight: 160,
   },
-  send: { paddingBottom: 2 },
+  inputOpen: { paddingHorizontal: Spacing.two, paddingTop: 4, minHeight: 44 },
+  sendButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginLeft: 2 },
+  greetingLine: { fontSize: 20, lineHeight: 28, marginBottom: Spacing.three },
   error: { paddingHorizontal: Spacing.three },
   confirmAll: {
     alignItems: "center",

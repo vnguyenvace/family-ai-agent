@@ -13,20 +13,23 @@ export default function AppTabs() {
     <NativeTabs
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.accent } }}>
+      // nBOT's own blue for the selected tab (not the iOS system blue); the rest in plain text colour.
+      tintColor={colors.accent}
+      iconColor={{ default: colors.text, selected: colors.accent }}
+      labelStyle={{ default: { color: colors.text }, selected: { color: colors.accent } }}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="calendar" />
+        <NativeTabs.Trigger.Icon sf="house" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="chat" hidden={helper}>
         <NativeTabs.Trigger.Label>Chat</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="bubble.left.and.bubble.right.fill" />
+        <NativeTabs.Trigger.Icon sf="bubble.left.and.bubble.right" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="family">
         <NativeTabs.Trigger.Label>Family</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="person.2.fill" />
+        <NativeTabs.Trigger.Icon sf="person.2" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

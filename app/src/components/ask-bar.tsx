@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { VoiceOverlay } from '@/components/voice-overlay';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { handOverAttachment, pickPhoto } from '@/lib/photo';
 
 /** Makes each question new, so asking the same thing twice still sends. */
 const questionId = () => String(Date.now());
@@ -29,6 +30,21 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
     router.navigate({ pathname: '/chat', params: { ask: q, t: questionId(), voice: spoken ? '1' : '0' } });
   }
 
+  /** ＋: a photo or PDF, then Chat opens with it attached and anything typed here as the note. */
+  async function attach() {
+    Keyboard.dismiss();
+    try {
+      const picked = await pickPhoto();
+      if (!picked) return;
+      handOverAttachment(picked);
+      const note = text.trim();
+      setText('');
+      router.navigate({ pathname: '/chat', params: { attached: questionId(), note } });
+    } catch (e) {
+      Alert.alert("Couldn't attach that", (e as Error).message);
+    }
+  }
+
 
   return (
     <View style={styles.wrap}>
@@ -48,7 +64,14 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
         </ScrollView>
       )}
       <View style={[styles.bar, { backgroundColor: theme.surface, borderColor: focused ? theme.accent : theme.backgroundSelected }]}>
-        <SymbolView name="sparkles" size={18} tintColor={theme.accent} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add a photo or file"
+          onPress={attach}
+          hitSlop={8}
+          style={({ pressed }) => [styles.mic, { backgroundColor: theme.accentSoft, opacity: pressed ? 0.6 : 1 }]}>
+          <SymbolView name="plus" size={16} weight="semibold" tintColor={theme.accent} />
+        </Pressable>
         <TextInput
           value={text}
           onChangeText={setText}
@@ -104,7 +127,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     borderRadius: 999,
     borderWidth: 1.5,
-    paddingLeft: Spacing.three,
+    paddingLeft: Spacing.one + 2,
     paddingRight: Spacing.one + 2,
     minHeight: 48,
     shadowColor: '#1F2A37',

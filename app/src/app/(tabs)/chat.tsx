@@ -37,7 +37,7 @@ import {
   ChatInterrupted,
   waitForReply,
 } from "@/lib/chat";
-import { type PickedPhoto, pickPhoto } from "@/lib/photo";
+import { type PickedPhoto, pickPhoto, takeHandedOverAttachment } from "@/lib/photo";
 import { useSession } from "@/lib/session";
 import { hideNextLine } from "@/lib/format";
 import { tutorSuggestions, type TutorHomework } from "@/lib/tutor";
@@ -278,6 +278,22 @@ export default function ChatScreen() {
     t?: string;
     voice?: string;
   }>();
+  // A photo or file picked with ＋ on Today: a new chat with it attached, ready for a note.
+  const { attached: attachedParam, note } = useLocalSearchParams<{ attached?: string; note?: string }>();
+  const tookAttachment = useRef<string | null>(null);
+  useEffect(() => {
+    if (!attachedParam || loading || tookAttachment.current === attachedParam) return;
+    tookAttachment.current = attachedParam;
+    const picked = takeHandedOverAttachment();
+    if (!picked) return;
+    // After this render, like questions from Today below.
+    setTimeout(() => {
+      newChat();
+      setPhoto(picked);
+      setDraft(note ?? "");
+    }, 0);
+  }, [attachedParam, note, loading]);
+
   const asked = useRef<string | null>(null);
   useEffect(() => {
     if ((!ask && !snap && !tutorParam) || !t || loading || asked.current === t)

@@ -59,3 +59,14 @@ async function pickPdf(): Promise<PickedPhoto | null> {
   const data = await file.base64();
   return { kind: 'file', name: file.name, document: { media_type: 'application/pdf', data, name: file.name } };
 }
+
+// Handing an attachment picked on Today over to Chat (too large for a route parameter).
+let handedOver: PickedPhoto | null = null;
+export const handOverAttachment = (picked: PickedPhoto) => {
+  handedOver = picked;
+};
+export function takeHandedOverAttachment(): PickedPhoto | null {
+  const picked = handedOver;
+  handedOver = null;
+  return picked;
+}

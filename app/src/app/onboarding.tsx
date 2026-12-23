@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field } from '@/components/form';
+import { ScanButton } from '@/components/scan-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FormColumn, Spacing } from '@/constants/theme';
 import { PENDING_INVITE_KEY } from '@/lib/invite';
-import { codeInput, plainCode } from '@/lib/kid-code';
+import { codeInput, plainCode, type ScannedCode } from '@/lib/kid-code';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -22,12 +23,12 @@ export default function OnboardingScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit() {
+  async function submit(scannedCode?: string) {
     setBusy(true);
     setError(null);
     const { error } =
       mode === 'join'
-        ? await supabase.rpc('claim_invite', { p_code: plainCode(code) })
+        ? await supabase.rpc('claim_invite', { p_code: plainCode(scannedCode ?? code) })
         : await supabase.rpc('create_household', {
             p_name: familyName.trim(),
             p_nickname: nickname.trim(),
@@ -39,6 +40,19 @@ export default function OnboardingScreen() {
       await refreshMember();
     }
     setBusy(false);
+  }
+
+  // A scanned invite joins straight away; a child's sign-in code belongs on the kids' screen.
+  function scanned({ kind, code: found }: ScannedCode) {
+    if (kind === 'kid') {
+      Alert.alert(
+        "That's a child's sign-in code",
+        "Children don't need an account. Sign out, then tap \u201cI'm a kid\u201d on the first screen and scan it there.",
+      );
+      return;
+    }
+    setCode(codeInput(found));
+    submit(found);
   }
 
   return (
@@ -63,6 +77,7 @@ export default function OnboardingScreen() {
                 onChangeText={(v) => setCode(codeInput(v))}
                 style={code ? styles.code : undefined}
               />
+              <ScanButton onCode={scanned} />
             </>
           ) : (
             <>
@@ -75,7 +90,7 @@ export default function OnboardingScreen() {
             </>
           )}
           <ErrorText message={error} />
-          <Button title={mode === 'join' ? 'Join' : 'Create family'} onPress={submit} busy={busy} />
+          <Button title={mode === 'join' ? 'Join' : 'Create family'} onPress={() => submit()} busy={busy} />
           <Button
             variant="secondary"
             title={mode === 'join' ? 'Setting up a new family instead?' : 'Have an invite code?'}

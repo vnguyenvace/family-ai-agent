@@ -2,7 +2,7 @@
   "expo": {
     "name": "nBOT",
     "slug": "family-ai-agent",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "familyagent",
@@ -79,9 +79,17 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "nBOT uses the camera so you can photograph school notices and fixture lists for the assistant to read.",
+          "cameraPermission": "nBOT uses the camera to scan family QR codes, and so you can photograph school notices and fixture lists for the assistant to read.",
           "photosPermission": "nBOT lets you pick a photo of a notice or timetable for the assistant to read.",
           "microphonePermission": "nBOT uses the microphone so you can talk to the assistant instead of typing."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "nBOT uses the camera to scan family QR codes, and so you can photograph school notices and fixture lists for the assistant to read.",
+          "microphonePermission": "nBOT uses the microphone so you can talk to the assistant instead of typing.",
+          "barcodeScannerEnabled": true
         }
       ]
     ],

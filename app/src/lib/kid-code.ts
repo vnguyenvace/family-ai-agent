@@ -19,3 +19,21 @@ export const codeInput = (text: string) => formatKidCode(plainCode(text));
  * and a parent still approves. The scheme is "scheme" in app.json.
  */
 export const kidSignInLink = (code: string) => `familyagent://kid-sign-in?code=${plainCode(code)}`;
+
+export type ScannedCode = { kind: 'invite' | 'kid' | 'code'; code: string };
+
+/**
+ * Read a code out of a scanned QR code: an invite (the join page or familyagent://join),
+ * a child's sign-in (familyagent://kid-sign-in), or a bare 8-character code. Anything
+ * else (another app's QR code, a web address) gives null; nothing is ever opened.
+ */
+export function readScannedCode(text: string): ScannedCode | null {
+  const raw = text.trim();
+  if (/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(raw)) return { kind: 'code', code: plainCode(raw) };
+  const m = raw.match(/^(familyagent:\/\/(join|kid-sign-in)|https:\/\/vnguyenvace\.github\.io\/family-ai-agent\/join\.html)\/?\?(.*)$/i);
+  if (!m) return null;
+  const param = m[3].split('&').find((p) => p.toLowerCase().startsWith('code='));
+  const code = param ? plainCode(decodeURIComponent(param.slice(5))) : '';
+  if (code.length !== 8) return null;
+  return { kind: m[2]?.toLowerCase() === 'kid-sign-in' ? 'kid' : 'invite', code };
+}

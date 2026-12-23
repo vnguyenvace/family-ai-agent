@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, ErrorText, Field } from '@/components/form';
+import { ScanButton } from '@/components/scan-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FormColumn, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { codeInput } from '@/lib/kid-code';
+import { codeInput, type ScannedCode } from '@/lib/kid-code';
 import { isPin, kidRequest, kidStatus, rememberedKidCode, type KidRequest } from '@/lib/kid-login';
 
 const POLL_MS = 3000;
@@ -25,6 +26,17 @@ export default function KidSignInScreen() {
     if (linkedCode) setKidCode(codeInput(linkedCode));
   }
   const [pin, setPin] = useState('');
+  const pinBox = useRef<TextInputInstance>(null);
+
+  // A scanned code fills in the box; then the child types the family PIN.
+  function scanned({ kind, code }: ScannedCode) {
+    if (kind === 'invite') {
+      Alert.alert('That code is for a grown-up', 'It invites a parent or helper. Ask Mum or Dad for your own sign-in QR code from the Family tab.');
+      return;
+    }
+    setKidCode(codeInput(code));
+    setTimeout(() => pinBox.current?.focus(), 400);
+  }
   const [request, setRequest] = useState<KidRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +131,9 @@ export default function KidSignInScreen() {
                   onChangeText={(v) => setKidCode(codeInput(v))}
                   style={kidCode ? styles.code : undefined}
                 />
+                <ScanButton onCode={scanned} />
                 <Field
+                  ref={pinBox}
                   placeholder="Family PIN"
                   keyboardType="number-pad"
                   secureTextEntry

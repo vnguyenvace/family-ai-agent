@@ -1,10 +1,11 @@
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, type TextInputProps } from 'react-native';
+import type { Ref } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export function Field(props: TextInputProps) {
+export function Field(props: TextInputProps & { ref?: Ref<TextInputInstance> }) {
   const theme = useTheme();
   return (
     <TextInput

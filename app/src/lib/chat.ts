@@ -1,5 +1,6 @@
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { fetch as streamingFetch } from 'expo/fetch';
+import { AppState } from 'react-native';
 
 import { currentTimeZone } from '@/lib/time-zone';
 import { supabase } from './supabase';
@@ -153,8 +154,18 @@ export async function streamChat(
   const decoder = new TextDecoder();
   let buffer = '';
   let text = '';
+  let started: { conversation: Pick<Conversation, 'id' | 'title' | 'kind'>; question: { id: string; created_at: string } } | null = null;
   for (;;) {
-    const { value, done } = await reader.read();
+    let chunk;
+    try {
+      chunk = await reader.read();
+    } catch (e) {
+      // Usually the app went to the background and iOS dropped the connection.
+      // The server keeps going and saves the reply, so wait for it instead of failing.
+      if (started) throw new ChatInterrupted(started.conversation, started.question.created_at);
+      throw e;
+    }
+    const { value, done } = chunk;
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
     let end;
@@ -163,7 +174,8 @@ export async function streamChat(
       buffer = buffer.slice(end + 2);
       const event = block.match(/^event: (.*)$/m)?.[1];
       const data = JSON.parse(block.match(/^data: (.*)$/m)?.[1] ?? 'null');
-      if (event === 'status') handlers.onStatus(data.status);
+      if (event === 'started') started = data?.question ? data : null;
+      else if (event === 'status') handlers.onStatus(data.status);
       else if (event === 'delta') {
         text += data.text;
         handlers.onText(text);
@@ -173,7 +185,51 @@ export async function streamChat(
       }
     }
   }
+  if (started) throw new ChatInterrupted(started.conversation, started.question.created_at);
   throw new Error('The reply was cut off. Please try again.');
+}
+
+/** The connection dropped after the question reached the server: its reply is still on the way. */
+export class ChatInterrupted extends Error {
+  constructor(
+    readonly conversation: Pick<Conversation, 'id' | 'title' | 'kind'>,
+    /** When the server saved the question; the reply comes after it. */
+    readonly askedAt: string,
+  ) {
+    super('The connection dropped while the reply was being written.');
+  }
+}
+
+/** Wait for 2 seconds, or less if the app comes back to the front. */
+const pause = () =>
+  new Promise<void>((resolve) => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') done();
+    });
+    const timer = setTimeout(done, 2000);
+    function done() {
+      clearTimeout(timer);
+      sub.remove();
+      resolve();
+    }
+  });
+
+/**
+ * After a dropped connection, check the conversation until the reply asked at `askedAt`
+ * is saved, then return the conversation's messages. Null if it hasn't come within `timeoutMs`.
+ */
+export async function waitForReply(conversationId: string, askedAt: string, timeoutMs = 180_000): Promise<ChatMessage[] | null> {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    try {
+      const messages = await loadChat(conversationId);
+      if (messages.some((m) => m.role === 'assistant' && Date.parse(m.created_at) > Date.parse(askedAt))) return messages;
+    } catch {
+      // Still offline (e.g. the app is only just waking up): try again shortly.
+    }
+    await pause();
+  }
+  return null;
 }
 
 /** Confirm or cancel a proposal. Returns the updated proposal and the note added to the chat. */

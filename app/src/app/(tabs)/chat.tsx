@@ -34,6 +34,8 @@ import {
   latestConversation,
   loadChat,
   streamChat,
+  ChatInterrupted,
+  waitForReply,
 } from "@/lib/chat";
 import { type PickedPhoto, pickPhoto } from "@/lib/photo";
 import { useSession } from "@/lib/session";
@@ -179,6 +181,16 @@ export default function ChatScreen() {
       ]);
       readAloud(reply.text, viaVoice);
     } catch (e) {
+      if (e instanceof ChatInterrupted) {
+        // Left the app mid-reply: the question was received and the reply is being saved.
+        setConversation(e.conversation);
+        setMessages((m) => m.map((x) => (x.id === optimistic.id ? { ...x, pending: false } : x)));
+        setLive({ text: "", status: "Still working on it…" });
+        const loaded = await waitForReply(e.conversation.id, e.askedAt);
+        if (loaded) setMessages(loaded);
+        else setError("The answer is taking a long time. Open History in a minute to see it.");
+        return;
+      }
       setError((e as Error).message);
       setMessages((m) => m.filter((x) => x.id !== optimistic.id));
       setDraft(text); // let them retry without retyping

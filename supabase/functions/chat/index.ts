@@ -199,13 +199,13 @@ export default {
       ? `${builtNote}\nThis person's app version shows plain text only: don't use ** or the [[next: …]] line.`
       : builtNote;
 
-    const { error: saveError } = await admin.from("messages").insert({
+    const { data: savedQuestion, error: saveError } = await admin.from("messages").insert({
       household_id: me.household_id,
       member_id: me.id,
       conversation_id: conversationId,
       role: "user",
       content: [{ type: "text", text: hasImage ? `📷 Photo${message ? `\n${message}` : ""}` : message }],
-    });
+    }).select("id, created_at").single();
     if (saveError) {
       console.error("save user message failed", saveError);
       return error(500, "Could not save your message");
@@ -354,19 +354,43 @@ export default {
     }
 
     // Streaming: text appears as it is written (event: delta), then the saved reply and cards (event: done).
+    // If the person leaves the app mid-reply, the phone disconnects: the reply is still
+    // written and saved (waitUntil keeps this running), and the app picks it up on return.
     const encoder = new TextEncoder();
+    let open = true;
     const events = new ReadableStream({
-      async start(controller) {
-        const send = (event: string, data: unknown) =>
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-        try {
-          send("done", await answer((text) => send("delta", { text }), (status) => send("status", { status })));
-        } catch (err) {
-          console.error("chat stream failed", err);
-          send("error", { error: err instanceof ChatError ? err.message : "Something went wrong. Please try again." });
-        } finally {
-          controller.close();
-        }
+      start(controller) {
+        const send = (event: string, data: unknown) => {
+          if (!open) return;
+          try {
+            controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          } catch {
+            open = false; // the phone went away
+          }
+        };
+        // First, which conversation and question this is, so a cut-off app knows where to look.
+        send("started", { conversation, question: savedQuestion });
+        const work = (async () => {
+          try {
+            send("done", await answer((text) => send("delta", { text }), (status) => send("status", { status })));
+          } catch (err) {
+            console.error("chat stream failed", err);
+            send("error", { error: err instanceof ChatError ? err.message : "Something went wrong. Please try again." });
+          } finally {
+            if (open) {
+              open = false;
+              try {
+                controller.close();
+              } catch { /* already closed */ }
+            }
+          }
+        })();
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil(work);
+      },
+      cancel() {
+        open = false;
+        console.log(JSON.stringify({ event: "chat_disconnected", member: me.id }));
       },
     });
     return new Response(events, {

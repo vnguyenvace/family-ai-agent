@@ -171,14 +171,14 @@ isOneToOne: false
                   ]
                 },"homework": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"description": string | null,"due_date": string,"household_id": string,"id": string,"member_id": string,"status": Database["public"]['Enums']["homework_status"],"subject": string,"updated_at": string
+                    "created_at": string,"created_by": string | null,"description": string | null,"due_date": string,"household_id": string,"id": string,"member_id": string,"planned_minutes": number | null,"planned_start": string | null,"status": Database["public"]['Enums']["homework_status"],"subject": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_date": string,"household_id": string,"id"?: string,"member_id": string,"status"?: Database["public"]['Enums']["homework_status"],"subject": string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_date": string,"household_id": string,"id"?: string,"member_id": string,"planned_minutes"?: number | null,"planned_start"?: string | null,"status"?: Database["public"]['Enums']["homework_status"],"subject": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_date"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"status"?: Database["public"]['Enums']["homework_status"],"subject"?: string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"description"?: string | null,"due_date"?: string,"household_id"?: string,"id"?: string,"member_id"?: string,"planned_minutes"?: number | null,"planned_start"?: string | null,"status"?: Database["public"]['Enums']["homework_status"],"subject"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -203,14 +203,14 @@ isOneToOne: false
                   ]
                 },"households": {
                   Row: {
-                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"created_at": string,"evening_time": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
+                    "briefing_time": string,"calendar_sync_device": string | null,"calendar_sync_member_id": string | null,"calendar_synced_at": string | null,"checkin_time": string,"created_at": string,"evening_time": string,"id": string,"name": string,"parent_calendar_id": string | null,"parent_calendar_title": string | null,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"checkin_time"?: string,"created_at"?: string,"evening_time"?: string,"id"?: string,"name": string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Update: {
-                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"created_at"?: string,"evening_time"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
+                    "briefing_time"?: string,"calendar_sync_device"?: string | null,"calendar_sync_member_id"?: string | null,"calendar_synced_at"?: string | null,"checkin_time"?: string,"created_at"?: string,"evening_time"?: string,"id"?: string,"name"?: string,"parent_calendar_id"?: string | null,"parent_calendar_title"?: string | null,"timezone"?: string
                   }
                   Relationships: [
                     {
@@ -365,14 +365,14 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "approved": boolean,"category": string | null,"created_at": string,"created_by": string | null,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
+                    "approved": boolean,"category": string | null,"created_at": string,"created_by": string | null,"due_at": string | null,"household_id": string,"id": string,"owner_id": string | null,"planned_minutes": number | null,"planned_start": string | null,"status": Database["public"]['Enums']["task_status"],"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
+                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"household_id": string,"id"?: string,"owner_id"?: string | null,"planned_minutes"?: number | null,"planned_start"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
+                    "approved"?: boolean,"category"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"household_id"?: string,"id"?: string,"owner_id"?: string | null,"planned_minutes"?: number | null,"planned_start"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

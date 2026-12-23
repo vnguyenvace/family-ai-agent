@@ -130,3 +130,14 @@ Deno.test("reminders: helpers get events assigned to them, and nothing else", ()
   assertEquals(sorted(reminderRecipients(occ({ visibility: "parent_only", member_ids: [MIA] }), fam)), sorted([DAD, MUM]));
   assertEquals(sorted(reminderRecipients(occ({ visibility: "child", member_ids: [] }), fam)), sorted([DAD, MUM]));
 });
+
+Deno.test("evening check-in for parents: from 19:30 for three hours, once a day, not on Sundays", () => {
+  assertEquals(plan(at("19:29")).summaries, [], "not before the check-in time");
+  assertEquals(plan(at("19:30")).summaries, [{ kind: "evening", ref: "2026-12-03", parent_ids: [DAD, MUM] }]);
+  assertEquals(plan(at("22:31")).summaries, [], "too late");
+  const sent = new Set([sentKey(DAD, "evening", "2026-12-03")]);
+  assertEquals(plan(at("20:00"), { alreadySent: sent }).summaries, [{ kind: "evening", ref: "2026-12-03", parent_ids: [MUM] }]);
+  const sunday = new Date("2026-12-06T19:45:00+11:00");
+  assertEquals(plan(sunday).summaries.map((s) => s.kind), ["weekly"], "Sunday has the week-ahead review instead");
+  assertEquals(plan(at("21:00"), { checkinTime: "21:00:00" }).summaries.map((s) => s.kind), ["evening"], "the family's own time");
+});

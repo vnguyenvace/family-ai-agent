@@ -34,7 +34,7 @@ export default {
     const dryRun = body?.dry_run === true;
     const admin = ctx.supabaseAdmin;
 
-    let q = admin.from("households").select("id, timezone, briefing_time, evening_time");
+    let q = admin.from("households").select("id, timezone, briefing_time, evening_time, checkin_time");
     if (body?.household_id) q = q.eq("id", body.household_id);
     const { data: households, error } = await q;
     if (error) return Response.json({ error: error.message }, { status: 500 });
@@ -58,7 +58,7 @@ export default {
 async function runHousehold(
   // deno-lint-ignore no-explicit-any
   admin: any,
-  hh: { id: string; timezone: string; briefing_time: string; evening_time: string },
+  hh: { id: string; timezone: string; briefing_time: string; evening_time: string; checkin_time?: string },
   now: Date,
   dryRun: boolean,
   report: { sent: unknown[]; summaries: unknown[]; errors: string[] },
@@ -103,6 +103,7 @@ async function runHousehold(
       timezone: tz,
       briefingTime: hh.briefing_time,
       eveningTime: hh.evening_time,
+      checkinTime: hh.checkin_time,
       members: members as NMember[],
       occurrences,
       homework: (homework ?? []) as NHomework[],
@@ -120,34 +121,53 @@ async function runHousehold(
   for (const job of summaries) {
     const tz = job.tz;
     const today = localDate(now, tz);
+    const tomorrow = addDays(today, 1);
     const weekEnd = addDays(today, 7);
-    const todayEnd = localToUtc(addDays(today, 1), tz).getTime();
-    const inPeriod = (iso: string) =>
-      Date.parse(iso) >= now.getTime() - 3600_000 && Date.parse(iso) < (job.kind === "briefing" ? todayEnd : localToUtc(addDays(weekEnd, 1), tz).getTime());
+    // The period each summary covers: today, tomorrow (evening check-in) or the week ahead.
+    const [from, to] = job.kind === "briefing"
+      ? [now.getTime() - 3600_000, localToUtc(tomorrow, tz).getTime()]
+      : job.kind === "evening"
+      ? [localToUtc(tomorrow, tz).getTime(), localToUtc(addDays(tomorrow, 1), tz).getTime()]
+      : [now.getTime() - 3600_000, localToUtc(addDays(weekEnd, 1), tz).getTime()];
+    const lastDay = job.kind === "briefing" ? today : job.kind === "evening" ? tomorrow : weekEnd;
+    const inPeriod = (iso: string) => Date.parse(iso) >= from && Date.parse(iso) < to;
     const [{ data: tasks }, { data: meals }] = await Promise.all([
       admin.from("tasks").select("title, due_at, owner_id").eq("household_id", hh.id).eq("status", "open").eq("approved", true)
-        .lte("due_at", localToUtc(job.kind === "briefing" ? addDays(today, 1) : addDays(weekEnd, 1), tz).toISOString()),
+        .lte("due_at", new Date(job.kind === "briefing" ? localToUtc(tomorrow, tz).getTime() : to).toISOString()),
       admin.from("meals").select("date, meal_type, dish").eq("household_id", hh.id)
-        .gte("date", today).lte("date", job.kind === "briefing" ? today : weekEnd).order("date"),
+        .gte("date", job.kind === "evening" ? tomorrow : today).lte("date", lastDay).order("date"),
     ]);
-
-    const { text, response } = await writeSummary(anthropic, MODEL, {
+    const facts = {
       kind: job.kind,
       timezone: tz,
       now,
       members: members as NMember[],
       occurrences: occurrences.filter((o: { starts_at: string }) => inPeriod(o.starts_at)),
-      homework: ((homework ?? []) as NHomework[]).filter((h) => h.due_date <= (job.kind === "weekly" ? weekEnd : addDays(today, 1))),
+      homework: ((homework ?? []) as NHomework[]).filter((h) => h.due_date <= (job.kind === "weekly" ? weekEnd : tomorrow)),
       tasks: tasks ?? [],
       meals: meals ?? [],
-    });
+    };
+
+    // Nothing on tomorrow: no check-in tonight (logged, so it isn't looked at again every 5 minutes).
+    if (job.kind === "evening" && !facts.occurrences.length && !facts.homework.length && !facts.tasks.length) {
+      if (!dryRun) {
+        await admin.from("notification_log").insert(job.parent_ids.map((id) => ({
+          household_id: hh.id, member_id: id, kind: "evening", ref: job.ref,
+          title: "Tomorrow", body: "Nothing planned", delivered: false, error: "skipped: nothing tomorrow",
+        })));
+      }
+      report.summaries.push({ kind: job.kind, parents: [], text: "(skipped: nothing tomorrow)" });
+      continue;
+    }
+
+    const { text, response } = await writeSummary(anthropic, MODEL, facts);
 
     // Billed even on a dry run, so always counted.
     const tally = newTally(MODEL);
     addStep(tally, response);
     await recordUsage(admin, { ...tally, household_id: hh.id, member_id: null, kind: "summary" });
 
-    const title = job.kind === "briefing" ? "Today" : "The week ahead";
+    const title = job.kind === "briefing" ? "Today" : job.kind === "evening" ? "Tomorrow" : "The week ahead";
     const sent = await deliver(
       admin,
       hh.id,

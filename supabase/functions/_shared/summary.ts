@@ -1,11 +1,11 @@
-// Morning briefing and Sunday review: facts from the database, written up by Claude.
+// Morning briefing, evening check-in and Sunday review: facts from the database, written up by Claude.
 import Anthropic from "@anthropic-ai/sdk";
 
 import { fmtDate, fmtSpan } from "./time.ts";
 import type { NHomework, NMember, NOccurrence } from "./notify-plan.ts";
 
 export type SummaryFacts = {
-  kind: "briefing" | "weekly";
+  kind: "briefing" | "weekly" | "evening";
   timezone: string;
   now: Date;
   members: NMember[];
@@ -27,7 +27,12 @@ const SYSTEM = `You write short schedule summaries for the parents of a family, 
 export function factsText(f: SummaryFacts): string {
   const name = (id: string | null) => f.members.find((m) => m.id === id)?.nickname ?? "unassigned";
   const lines: string[] = [];
-  const period = f.kind === "briefing" ? `today (${fmtDate(f.now, f.timezone)})` : "the next 7 days";
+  const tomorrow = new Date(f.now.getTime() + 86_400_000);
+  const period = f.kind === "briefing"
+    ? `today (${fmtDate(f.now, f.timezone)})`
+    : f.kind === "evening"
+    ? `tomorrow (${fmtDate(tomorrow, f.timezone)})`
+    : "the next 7 days";
   lines.push(`Summary for ${period}. Family: ${f.members.map((m) => `${m.nickname} (${m.role})`).join(", ")}.`);
 
   lines.push("", "Events:");
@@ -69,6 +74,10 @@ export async function writeSummary(
 ): Promise<{ text: string; response: Anthropic.Beta.BetaMessage }> {
   const ask = facts.kind === "briefing"
     ? "Write this morning's briefing for the parents."
+    : facts.kind === "evening"
+    ? "Write this evening's check-in for the parents about tomorrow: what's on and when, what to pack or prepare tonight " +
+      "(kit, uniforms, forms to sign, money, packed lunches – only where the events or tasks suggest it), and any homework not finished. " +
+      "Start with the single most useful thing to do tonight."
     : "Write the Sunday evening review of the week ahead for the parents, including anything to buy, sign or prepare.";
   const response = await anthropic.beta.messages.create({
     model,

@@ -283,12 +283,9 @@ export default function TodayScreen() {
   const helpers = helpersFor(member?.role);
 
   /** Ask the assistant to fit the day's to-dos and homework around the calendar. */
+  /** "Plan my day" / "Plan tomorrow": the planner timeline. */
   function planDay(evening: boolean) {
-    const day = evening ? 'tomorrow' : 'today';
-    const ask = isParent
-      ? `Plan my day for ${day}: look at the family calendar, my to-dos and the children's homework, find the free gaps, and suggest a time for each one. Propose them as calendar events for me to confirm.`
-      : `Help me plan ${day}: look at my events and homework and suggest times for my homework before bedtime. Propose them as events for a parent to approve.`;
-    router.navigate({ pathname: '/chat', params: { ask, t: questionId(), voice: '0' } });
+    router.push({ pathname: '/planner', params: { day: evening ? 'tomorrow' : 'today' } });
   }
 
   return (

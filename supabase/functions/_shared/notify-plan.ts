@@ -8,6 +8,7 @@ export const DEFAULT_REMINDER_MINUTES = 30;
 export const LATE_LIMIT_MS = 15 * 60_000;
 const BRIEFING_WINDOW_HOURS = 4;
 const EVENING_WINDOW_HOURS = 3;
+const CHECKIN_WINDOW_HOURS = 3;
 
 export type NMember = { id: string; nickname: string; role: "parent" | "child" | "helper" };
 export type NOccurrence = {
@@ -24,16 +25,18 @@ export type NOccurrence = {
 };
 export type NHomework = { member_id: string; subject: string; description: string | null; due_date: string; status: string };
 
-export type Kind = "reminder" | "homework" | "overdue" | "briefing" | "weekly" | "approval" | "reviewed";
+export type Kind = "reminder" | "homework" | "overdue" | "briefing" | "weekly" | "evening" | "approval" | "reviewed";
 export type Notice = { member_id: string; kind: Kind; ref: string; title: string; body: string; url: string };
 /** A summary Claude writes (briefing, Sunday review), then sent to these parents. */
-export type SummaryJob = { kind: "briefing" | "weekly"; ref: string; parent_ids: string[] };
+export type SummaryJob = { kind: "briefing" | "weekly" | "evening"; ref: string; parent_ids: string[] };
 
 export type PlanInput = {
   now: Date;
   timezone: string;
   briefingTime: string; // "HH:MM" or "HH:MM:SS", local
   eveningTime: string;
+  /** Parents' evening check-in about tomorrow ("HH:MM"); not on Sundays, when the week-ahead review goes out. */
+  checkinTime?: string;
   members: NMember[];
   occurrences: NOccurrence[];
   homework: NHomework[];
@@ -151,6 +154,12 @@ export function planNotifications(input: PlanInput): { notices: Notice[]; summar
       const due = parents.filter((p) => !alreadySent.has(sentKey(p.id, "weekly", today))).map((p) => p.id);
       if (due.length) summaries.push({ kind: "weekly", ref: today, parent_ids: due });
     }
+  }
+
+  // Evening check-in: tomorrow at a glance, for parents (Sunday has the week-ahead review instead).
+  if (inWindow(nowMin, input.checkinTime ?? "19:30", CHECKIN_WINDOW_HOURS) && !isSunday(now, timezone)) {
+    const due = parents.filter((p) => !alreadySent.has(sentKey(p.id, "evening", today))).map((p) => p.id);
+    if (due.length) summaries.push({ kind: "evening", ref: today, parent_ids: due });
   }
 
   return { notices, summaries };

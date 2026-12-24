@@ -15,14 +15,17 @@ import {
   isoDays,
   localDate,
   localToUtc,
+  sameClock,
+  validTimeZone,
   WEEKDAYS,
+  zoneLabel,
 } from "./time.ts";
 
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
 export type Me = { id: string; household_id: string; nickname: string; role: "parent" | "child" | "helper" };
-export type MemberRef = { id: string; nickname: string; role: "parent" | "child" | "helper" };
+export type MemberRef = { id: string; nickname: string; role: "parent" | "child" | "helper"; timezone?: string | null };
 
 export type Proposal = { kind: ActionKind; payload: Record<string, unknown>; summary: string; withdrawn?: boolean };
 export type ToolLog = { tool: string; input: unknown; ok: boolean; error?: string };
@@ -76,10 +79,28 @@ const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/)
   .describe("Local date and time in the family's time zone, YYYY-MM-DDTHH:MM (or YYYY-MM-DD for all-day)");
 const uuid = z.string().regex(/^[0-9a-f-]{36}$/);
 const eventType = z.enum(["school", "sport", "appointment", "social", "other"]);
+const timeZone = z.string().optional().describe(
+  "IANA time zone the times are given in (e.g. Asia/Bangkok), when the person gives them in someone else's time or another place's. " +
+    "Omit for the person's own time.",
+);
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+/** The time zone a tool call named, checked. */
+function givenZone(name: string | undefined): string | null {
+  if (!name) return null;
+  const zone = validTimeZone(name);
+  if (!zone) throw new ToolError(`"${name}" is not a time zone name like Asia/Bangkok`);
+  return zone;
+}
+
+/** A time for a confirmation card: in the zone it was given in, plus the person's own time when that differs. */
+function whenIn(ctx: ToolContext, start: Date, end: Date | null, zone: string, allDay = false, label = zoneLabel(zone)): string {
+  const there = fmtSpan(start, end, zone, allDay);
+  if (sameClock(zone, ctx.timezone, start)) return there;
+  return allDay ? `${there} ${label}` : `${there} ${label} (${fmtSpan(start, end, ctx.timezone)} your time)`;
+}
 function resolveMember(ctx: ToolContext, nickname: string): MemberRef {
   const m = ctx.members.find((x) => x.nickname.toLowerCase() === nickname.trim().toLowerCase());
   if (!m) {
@@ -173,7 +194,7 @@ function describeOccurrence(ctx: ToolContext, o: Occurrence): string {
 async function loadEvent(ctx: ToolContext, eventId: string) {
   const { data } = await ctx.db
     .from("events")
-    .select("id, title, starts_at, ends_at, all_day, location_label, status, visibility, repeat_days, repeat_month_day, repeat_every_weeks, repeat_until, event_members(member_id)")
+    .select("id, title, starts_at, ends_at, all_day, location_label, status, visibility, repeat_days, repeat_month_day, repeat_every_weeks, repeat_until, timezone, event_members(member_id)")
     .eq("id", eventId)
     .maybeSingle();
   if (!data) throw new ToolError(`No event with id ${eventId} that you can see. Look it up with list_schedule first.`);
@@ -218,7 +239,11 @@ export function buildTools(ctx: ToolContext) {
       name: "list_family",
       description: "List the family members you can see, with their nicknames and roles. Use nicknames from this list in other tools.",
       inputSchema: z.strictObject({}),
-      run: () => ctx.members.map((m) => `- ${m.nickname} (${m.role})`).join("\n") || "No members visible.",
+      run: () =>
+        ctx.members.map((m) => {
+          const zone = validTimeZone(m.timezone);
+          return `- ${m.nickname} (${m.role}${zone && !sameClock(zone, ctx.timezone) ? `, in ${zone}` : ""})`;
+        }).join("\n") || "No members visible.",
     }),
 
     tool({
@@ -350,6 +375,7 @@ export function buildTools(ctx: ToolContext) {
         members: z.array(z.string()).describe("Nicknames this event belongs to"),
         visibility: z.enum(["child", "parent_only"]).optional(),
         important: z.boolean().optional().describe("Alert the kids about it (exams, matches)"),
+        time_zone: timeZone,
         repeat: z.strictObject({
           days: z.array(z.enum(WEEKDAYS)).optional().describe("Weekly repeat on these days"),
           every_weeks: z.number().optional().describe("Whole number of weeks between repeats, default 1"),
@@ -360,8 +386,14 @@ export function buildTools(ctx: ToolContext) {
       run: (i) => {
         const repeatDays = i.repeat?.days?.length ? isoDays(i.repeat.days) : null;
         const monthDay = i.repeat?.month_day ?? null;
-        // A repeating event keeps its clock time at home, wherever the person asking is.
-        const zone = repeatDays || monthDay ? (ctx.homeTimezone ?? ctx.timezone) : ctx.timezone;
+        // Times are in the zone the person named, else their own; a repeating event keeps its
+        // clock time at home, wherever the person asking is.
+        const given = givenZone(i.time_zone);
+        const home = ctx.homeTimezone ?? ctx.timezone;
+        const zone = given ?? (repeatDays || monthDay ? home : ctx.timezone);
+        // A repeating event in another zone keeps its clock time there (null = home).
+        const ownZone = (repeatDays || monthDay) && given && given !== home ? given : null;
+        const label = zone === home && !given ? "home time" : zoneLabel(zone);
         const start = localToUtc(i.start, zone);
         const end = i.end ? localToUtc(i.end, zone) : null;
         if (end && end <= start) throw new ToolError("end must be after start");
@@ -377,7 +409,7 @@ export function buildTools(ctx: ToolContext) {
           return propose(ctx, {
             kind: "create_event",
             payload: { child: true, title: i.title, type: i.type, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null, location_label: i.location ?? null },
-            summary: `Add “${i.title}” – ${fmtSpan(start, end, ctx.timezone, i.all_day)}${i.location ? ` at ${i.location}` : ""} (a parent will need to approve it)`,
+            summary: `Add “${i.title}” – ${whenIn(ctx, start, end, zone, i.all_day, label)}${i.location ? ` at ${i.location}` : ""} (a parent will need to approve it)`,
           });
         }
 
@@ -399,11 +431,11 @@ export function buildTools(ctx: ToolContext) {
             repeat_month_day: monthDay,
             repeat_every_weeks: everyWeeks,
             repeat_until: i.repeat?.until ?? null,
+            ...(ownZone ? { timezone: ownZone } : {}),
             member_ids: members.map((m) => m.id),
           },
           summary: [
-            `Add “${i.title}” – ${fmtSpan(start, end, zone, i.all_day)}`,
-            zone !== ctx.timezone ? "(home time)" : null,
+            `Add “${i.title}” – ${whenIn(ctx, start, end, zone, i.all_day, label)}`,
             i.location ? `at ${i.location}` : null,
             members.length ? `for ${members.map((m) => m.nickname).join(", ")}` : "for the whole family",
             repeat ? `, ${repeat}` : null,
@@ -429,15 +461,23 @@ export function buildTools(ctx: ToolContext) {
         members: z.array(z.string()).optional().describe("Replaces who the event belongs to (whole event only)"),
         visibility: z.enum(["child", "parent_only"]).optional(),
         important: z.boolean().optional(),
+        time_zone: z.string().optional().describe(
+          "IANA time zone the new times are given in, when the person gives them in someone else's time or another place's. " +
+            "For a repeating event changed as a whole, it also keeps the event on that zone's clock from now on, even with no new time.",
+        ),
       }),
       run: async (i) => {
         requireParent(ctx, "change events");
         const ev = await loadEvent(ctx, i.event_id);
         const oldStart = new Date(ev.starts_at);
         const duration = ev.ends_at ? Date.parse(ev.ends_at) - oldStart.getTime() : null;
-        // Changing every occurrence of a repeating event: its times are home times.
+        // Changing every occurrence of a repeating event: its times are in its own zone (home by default).
         const repeats = !!(ev.repeat_days || ev.repeat_month_day);
-        const zone = repeats && !i.occurrence_date ? (ctx.homeTimezone ?? ctx.timezone) : ctx.timezone;
+        const given = givenZone(i.time_zone);
+        const home = ctx.homeTimezone ?? ctx.timezone;
+        const eventZone: string = validTimeZone(ev.timezone) ?? home;
+        const zone = given ?? (repeats && !i.occurrence_date ? eventZone : ctx.timezone);
+        const label = zone === home && !given ? "home time" : zoneLabel(zone);
         const newStart = i.start ? localToUtc(i.start, zone) : null;
         const newEnd = i.end ? localToUtc(i.end, zone) : null;
         if (newStart) requireNotPast(newStart, ctx, "The new start");
@@ -454,7 +494,7 @@ export function buildTools(ctx: ToolContext) {
           if (end && end <= start) throw new ToolError("end must be after start");
           const changes = [
             i.title ? `rename to “${i.title}”` : null,
-            newStart || newEnd ? `${fmtSpan(new Date(occ.starts_at), occ.ends_at ? new Date(occ.ends_at) : null, ctx.timezone)} → ${fmtSpan(start, end, ctx.timezone)}` : null,
+            newStart || newEnd ? `${fmtSpan(new Date(occ.starts_at), occ.ends_at ? new Date(occ.ends_at) : null, zone)} → ${whenIn(ctx, start, end, zone, false, label)}` : null,
             i.location ? `at ${i.location}` : null,
           ].filter(Boolean);
           if (!changes.length) throw new ToolError("Nothing to change");
@@ -484,7 +524,11 @@ export function buildTools(ctx: ToolContext) {
           if (end && end <= start) throw new ToolError("end must be after start");
           fields.starts_at = start.toISOString();
           fields.ends_at = end?.toISOString() ?? null;
-          changes.push(repeats ? `time → ${fmtSpan(start, end, zone).split(", ")[1] ?? fmtSpan(start, end, zone)} (every occurrence${zone !== ctx.timezone ? ", home time" : ""})` : `→ ${fmtSpan(start, end, zone)}`);
+          changes.push(repeats ? `time → ${fmtSpan(start, end, zone).split(", ")[1] ?? fmtSpan(start, end, zone)} (every occurrence${zone !== ctx.timezone ? `, ${label}` : ""})` : `→ ${whenIn(ctx, start, end, zone, ev.all_day, label)}`);
+        }
+        if (repeats && given && given !== eventZone) {
+          fields.timezone = given === home ? null : given;
+          changes.push(`keep it on ${zoneLabel(given)}`);
         }
         if (i.location) {
           fields.location_label = i.location;

@@ -105,3 +105,17 @@ Deno.test("buildContextNote: away from home uses local time and says repeats fol
   const home = buildContextNote({ ...base, timezone: "Asia/Bangkok", homeTimezone: "Asia/Bangkok" });
   assertEquals(home.includes("away from home"), false);
 });
+
+Deno.test("buildContextNote: lists family members in other time zones with their time now", () => {
+  const note = buildContextNote({
+    nickname: "Dad", role: "parent", parents: ["Dad"], timezone: "America/Los_Angeles", homeTimezone: "America/Los_Angeles",
+    now: new Date("2026-12-24T16:00:00Z"), // 08:00 Thu in LA, 23:00 Thu in Bangkok
+    events: [], homework: [], tasks: [],
+    elsewhere: [{ nickname: "Mai", timezone: "Asia/Bangkok" }],
+  });
+  assertStringIncludes(note, "In other time zones: Mai is in Asia/Bangkok (Thu 23:00 there now).");
+  const none = buildContextNote({
+    nickname: "Dad", role: "parent", parents: ["Dad"], timezone: "America/Los_Angeles", now: new Date(), events: [], homework: [], tasks: [],
+  });
+  assertEquals(none.includes("other time zones"), false);
+});

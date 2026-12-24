@@ -125,3 +125,21 @@ export function describeRepeat(days: number[] | null, everyWeeks: number, until:
   const cadence = everyWeeks > 1 ? ` (every ${everyWeeks} weeks)` : "";
   return `${which}${cadence}${until ? ` until ${fmtDate(until, "UTC")}` : ""}`;
 }
+
+/** A real IANA time zone name, or null. */
+export function validTimeZone(tz: unknown): string | null {
+  if (typeof tz !== "string" || !tz || tz.length > 64) return null;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return tz;
+  } catch {
+    return null;
+  }
+}
+
+/** "Asia/Bangkok" -> "Bangkok time". */
+export const zoneLabel = (tz: string) => `${(tz.split("/").pop() ?? tz).replace(/_/g, " ")} time`;
+
+/** Whether two zones show the same clock time right now (and so need no "their time" note). */
+export const sameClock = (a: string, b: string, at = new Date()) =>
+  a === b || fmtDateTime(at, a) === fmtDateTime(at, b);

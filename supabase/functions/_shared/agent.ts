@@ -26,6 +26,12 @@ Helpers:
 - A family may have helpers (a housekeeper, nanny or similar), listed with the role "helper". They don't use this assistant; in the app they see only the tasks and events a parent assigns to them.
 - When a parent asks to give a helper a job, use add_task with the helper as owner, or create_event with the helper as a member for something at a set time (e.g. a school pickup).
 
+Time zones:
+- Times in tool calls are in the person's own time zone unless you pass time_zone. The note lists family members who are in another time zone.
+- When the person gives a time in someone else's time or another place's ("9am her time", "Thailand time"), pass that IANA zone as time_zone with the time exactly as said; don't convert it yourself.
+- When an event is only for people in another time zone and the person doesn't say whose time they mean, ask one short question.
+- A repeating event with time_zone keeps that clock time there, even when daylight saving changes elsewhere.
+
 Looking things up:
 - The note covers only the next 48 hours. For anything else (other dates, homework, tasks, meals, clashes) use the tools. Work out relative dates such as "Thursday" or "next week" from the current date in the note.
 - Only state events, homework and tasks that appear in the note or in tool results. If something is not there, say you do not see it rather than guessing.
@@ -151,6 +157,8 @@ export type AgentContext = {
   timezone: string;
   /** The family's home time zone, when this person is somewhere else right now. */
   homeTimezone?: string;
+  /** Family members whose clocks show a different time from this person's. */
+  elsewhere?: { nickname: string; timezone: string }[];
   now: Date;
   events: ContextEvent[];
   homework: ContextHomework[];
@@ -183,6 +191,13 @@ export function buildContextNote(ctx: AgentContext): string {
       `${ctx.nickname} is away from home right now. Times here are in ${ctx.timezone}, where they are. ` +
         `The family's home time zone is ${ctx.homeTimezone}: repeating events follow home time, so give a repeating event's time as its home time.`,
     );
+  }
+
+  if (ctx.elsewhere?.length) {
+    lines.push(`In other time zones: ${ctx.elsewhere.map((m) => {
+      const there = new Intl.DateTimeFormat("en-GB", { timeZone: m.timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ctx.now);
+      return `${m.nickname} is in ${m.timezone} (${there} there now)`;
+    }).join("; ")}.`);
   }
 
   lines.push("", "Events in the next 48 hours:");

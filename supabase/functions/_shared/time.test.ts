@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 
-import { addDays, describeMonthly, describeRepeat, fmtSpan, isoDays, localDate, localToUtc } from "./time.ts";
+import { addDays, describeMonthly, describeRepeat, fmtSpan, isoDays, localDate, localToUtc, sameClock, validTimeZone, zoneLabel } from "./time.ts";
 
 const SYD = "Australia/Sydney";
 
@@ -42,4 +42,13 @@ Deno.test("monthly repeats read naturally", () => {
   assertEquals(describeMonthly(1, null), "every month on the 1st");
   assertEquals(describeMonthly(22, null), "every month on the 22nd");
   assertEquals(describeMonthly(13, null), "every month on the 13th");
+});
+
+Deno.test("time zone helpers", () => {
+  assertEquals(validTimeZone("Asia/Bangkok"), "Asia/Bangkok");
+  assertEquals(validTimeZone("Mars/Olympus"), null);
+  assertEquals(validTimeZone(42), null);
+  assertEquals(zoneLabel("America/Los_Angeles"), "Los Angeles time");
+  assertEquals(sameClock("Asia/Bangkok", "Asia/Ho_Chi_Minh"), true);
+  assertEquals(sameClock("Asia/Bangkok", "America/New_York"), false);
 });

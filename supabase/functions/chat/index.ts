@@ -29,6 +29,7 @@ import {
 import { buildTools, type Me, type MemberRef, type ToolContext } from "../_shared/tools.ts";
 import { checkPdf, cleanFileName } from "../_shared/document.ts";
 import { addStep, newTally, recordUsage } from "../_shared/usage.ts";
+import { sameClock, validTimeZone } from "../_shared/time.ts";
 
 const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
 const RATE_LIMIT = { messages: 20, windowMinutes: 10 };
@@ -38,17 +39,6 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BASE64 = 6_500_000; // ~4.9 MB decoded, under Claude's 5 MB per-image limit
 
 const anthropic = new Anthropic(); // ANTHROPIC_API_KEY from function secrets
-
-/** A real IANA time zone name like "America/Los_Angeles", or null. */
-function validTimeZone(tz: unknown): string | null {
-  if (typeof tz !== "string" || !tz || tz.length > 64) return null;
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: tz });
-    return tz;
-  } catch {
-    return null;
-  }
-}
 
 const error = (status: number, message: string) => Response.json({ error: message }, { status });
 
@@ -156,7 +146,7 @@ export default {
     const [history, members, occurrences, homework, tasks] = await Promise.all([
       db.from("messages").select("role, content").eq("member_id", me.id).eq("conversation_id", conversationId)
         .order("created_at", { ascending: false }).limit(40),
-      db.from("family_members").select("id, nickname, role").not("auth_user_id", "is", null).order("nickname"),
+      db.from("family_members").select("id, nickname, role, timezone").not("auth_user_id", "is", null).order("nickname"),
       db.rpc("event_occurrences", { p_from: now.toISOString(), p_to: in48h.toISOString() }),
       db.from("homework")
         .select("subject, description, due_date, status, family_members!homework_member_id_fkey(nickname)")
@@ -196,6 +186,10 @@ export default {
       parents,
       timezone,
       homeTimezone,
+      // Where the others are, when it isn't where this person is (a helper abroad, a parent travelling).
+      elsewhere: memberList
+        .filter((m) => m.id !== me.id && validTimeZone(m.timezone) && !sameClock(m.timezone!, timezone))
+        .map((m) => ({ nickname: m.nickname, timezone: m.timezone! })),
       now,
       // deno-lint-ignore no-explicit-any
       events: (occurrences.data ?? []).map((o: any): ContextEvent => ({

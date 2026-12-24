@@ -85,7 +85,9 @@ Deno.test('events without an end get one hour; all-day events get a day', () => 
   assertEquals(d.details.endDate, '2026-12-03T07:00:00.000Z');
   const [a] = desiredEntries([occ({ ends_at: null, all_day: true, starts_at: '2026-12-02T13:00:00Z' })], targets, TZ, names);
   assertEquals(a.details.allDay, true);
-  assertEquals(a.details.endDate, '2026-12-03T13:00:00.000Z');
+  // All day on its own date (3 Dec), from local midnight to the next, wherever the phone is.
+  const [start, end] = [new Date(a.details.startDate), new Date(a.details.endDate)];
+  assertEquals([start.getDate(), start.getHours(), end.getDate(), end.getHours()], [3, 0, 4, 0]);
 });
 
 Deno.test('first sync creates everything', () => {

@@ -1,7 +1,7 @@
 // Morning briefing, evening check-in and Sunday review: facts from the database, written up by Claude.
 import Anthropic from "@anthropic-ai/sdk";
 
-import { fmtDate, fmtSpan } from "./time.ts";
+import { fmtDate, fmtOccurrence, fmtSpan } from "./time.ts";
 import type { NHomework, NMember, NOccurrence } from "./notify-plan.ts";
 
 export type SummaryFacts = {
@@ -41,7 +41,7 @@ export function factsText(f: SummaryFacts): string {
   for (const o of events) {
     const who = o.member_ids.length ? o.member_ids.map(name).join(", ") : "whole family";
     lines.push(
-      `- ${fmtSpan(new Date(o.starts_at), o.ends_at ? new Date(o.ends_at) : null, f.timezone, o.all_day)}: ${o.title}` +
+      `- ${fmtOccurrence(o, f.timezone)}: ${o.title}` +
         `${o.location_label ? ` @ ${o.location_label}` : ""} (${who})${o.visibility === "parent_only" ? " [parent logistics]" : ""}`,
     );
   }

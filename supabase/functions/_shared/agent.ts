@@ -142,6 +142,8 @@ export type ContextEvent = {
   starts_at: string;
   ends_at: string | null;
   all_day: boolean;
+  /** The occurrence's date in the event's own zone: the day an all-day event is on. */
+  occurrence_date?: string;
   location_label: string | null;
   status: string;
   who: string[];
@@ -204,7 +206,9 @@ export function buildContextNote(ctx: AgentContext): string {
   if (ctx.events.length === 0) lines.push("- none");
   for (const e of ctx.events) {
     const start = new Date(e.starts_at);
-    const when = e.all_day ? `${fmt(start, ctx.timezone, false)}, all day` : fmt(start, ctx.timezone);
+    const when = e.all_day
+      ? `${e.occurrence_date ? fmt(new Date(`${e.occurrence_date}T12:00:00Z`), "UTC", false) : fmt(start, ctx.timezone, false)}, all day`
+      : fmt(start, ctx.timezone);
     const parts = [`- ${when}: ${e.title}`];
     if (e.location_label) parts.push(`at ${e.location_label}`);
     if (e.who.length) parts.push(`(${e.who.join(", ")})`);

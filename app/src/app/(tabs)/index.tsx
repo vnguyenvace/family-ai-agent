@@ -54,6 +54,7 @@ const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'nume
 /** Makes each "Plan my day" a new question in Chat. */
 const questionId = () => String(Date.now());
 const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Today: today's events as big swipeable cards, then the rest of the week as a list,
@@ -89,7 +90,9 @@ export default function TodayScreen() {
     // To-dos still open, or ticked off today; homework due by tomorrow, or ticked off today.
     const tomorrow = addDays(localDate(now, deviceTimeZone), 1);
     const [{ rows, people }, afterWeek, { data: pending }, { data: taskRows }, { data: homeworkRows }] = await Promise.all([
-      loadOccurrences(from, to),
+      // A day either side: an all-day event is on its date at home, which can start before (or
+      // after) midnight here when the phone is away. groupByDay keeps only this week's days.
+      loadOccurrences(new Date(from.getTime() - DAY_MS), new Date(to.getTime() + DAY_MS)),
       // After this week, up to two months ahead.
       loadOccurrences(to, new Date(to.getTime() + LATER_DAYS * 24 * 60 * 60 * 1000)),
       isParent

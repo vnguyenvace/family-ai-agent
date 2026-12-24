@@ -116,3 +116,36 @@ Deno.test("a made-up time zone is refused, and the database refuses one too", as
   });
   assert(error, "check constraint");
 });
+
+Deno.test("an all-day event added while away is on that date at home", async () => {
+  // Dad is in Tokyo for a week: "Friday 8 Jan is a school holiday" means Friday at home.
+  const away: ToolContext = { ...P, timezone: "Asia/Tokyo", proposals: [] };
+  await tools(away)("create_event", { title: "Holiday", type: "school", start: "2027-01-08", all_day: true, members: [] });
+  const prop = await confirmLast(away);
+  assertEquals(prop.payload.starts_at, "2027-01-08T08:00:00.000Z", "midnight in Los Angeles, not Tokyo");
+  // Listed on the 8th, whoever reads it and wherever they are.
+  for (const ctx of [P, away, asSeenInThailand]) {
+    const out = await tools(ctx)("list_schedule", { start_date: "2027-01-07", end_date: "2027-01-09" });
+    assertStringIncludes(out, "Fri, 8 Jan 2027 (all day): Holiday");
+  }
+});
+
+Deno.test("making somewhere else home keeps all-day events and away-only repeats where they were", async () => {
+  await p("create_event", { title: "Water plants", type: "other", start: "2027-01-04T18:00", members: ["Mai"], repeat: { days: ["MO"] } });
+  await confirmLast(P);
+  await p("create_event", { title: "Piano", type: "other", start: "2027-01-04T16:00", members: ["Dad"], repeat: { days: ["MO"] } });
+  await confirmLast(P);
+  const zoneOf = async (title: string) =>
+    (await parent.from("events").select("timezone").eq("title", title).single()).data!.timezone;
+  assertEquals(await zoneOf("Water plants"), null);
+
+  const { error } = await parent.rpc("set_household_timezone", { p_timezone: "America/New_York" });
+  assertEquals(error, null);
+  assertEquals(await zoneOf("Water plants"), HOME, "Mai stays in Thailand: her repeat keeps its old clock");
+  assertEquals(await zoneOf("Holiday"), HOME, "an all-day event keeps its date");
+  assertEquals(await zoneOf("Piano"), null, "Dad's own repeat moves with the family");
+  assertEquals(await zoneOf("Laundry"), THAI, "an event with its own zone is untouched");
+  const ny: ToolContext = { ...P, timezone: "America/New_York", homeTimezone: "America/New_York", proposals: [] };
+  assertStringIncludes(await tools(ny)("list_schedule", { start_date: "2027-01-08", end_date: "2027-01-08" }), "Fri, 8 Jan 2027 (all day): Holiday");
+  await parent.rpc("set_household_timezone", { p_timezone: HOME });
+});

@@ -20,7 +20,7 @@ function dayTitle(date: string, today: string, locale?: string) {
 }
 
 /** One section per day from today for `days` days (empty days included), events in time order. */
-export function groupByDay<T extends { starts_at: string }>(
+export function groupByDay<T extends { starts_at: string; all_day?: boolean; occurrence_date?: string | null }>(
   events: T[],
   now: Date,
   timeZone: string,
@@ -34,7 +34,9 @@ export function groupByDay<T extends { starts_at: string }>(
   });
   const byDate = new Map(sections.map((s) => [s.date, s]));
   for (const e of [...events].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))) {
-    byDate.get(localDate(new Date(e.starts_at), timeZone))?.data.push(e);
+    // An all-day event is on its own date (worked out at home), wherever this phone is.
+    const date = e.all_day && e.occurrence_date ? e.occurrence_date : localDate(new Date(e.starts_at), timeZone);
+    byDate.get(date)?.data.push(e);
   }
   return sections;
 }

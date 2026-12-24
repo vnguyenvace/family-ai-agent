@@ -58,7 +58,8 @@ export default function CalendarScreen() {
   const key = `${range.from}/${range.to}/${version}`;
   useEffect(() => {
     let current = true;
-    loadOccurrences(localMidnight(range.from), localMidnight(range.to)).then(({ rows, people }) => {
+    // A day either side, for all-day events on their date at home when this phone is away.
+    loadOccurrences(localMidnight(addDays(range.from, -1)), localMidnight(addDays(range.to, 1))).then(({ rows, people }) => {
       if (!current) return;
       setLoaded({ key: `${range.from}/${range.to}/${version}`, rows });
       setPeople(people);

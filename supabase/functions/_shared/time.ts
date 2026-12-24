@@ -143,3 +143,15 @@ export const zoneLabel = (tz: string) => `${(tz.split("/").pop() ?? tz).replace(
 /** Whether two zones show the same clock time right now (and so need no "their time" note). */
 export const sameClock = (a: string, b: string, at = new Date()) =>
   a === b || fmtDateTime(at, a) === fmtDateTime(at, b);
+
+/**
+ * When an occurrence is, for a person in `timezone`. An all-day event is a date (its
+ * occurrence_date, worked out in the event's own zone), not midnight somewhere converted.
+ */
+export function fmtOccurrence(
+  o: { starts_at: string; ends_at?: string | null; all_day: boolean; occurrence_date?: string | null },
+  timezone: string,
+): string {
+  if (o.all_day && o.occurrence_date) return `${fmtDate(o.occurrence_date, "UTC")} (all day)`;
+  return fmtSpan(new Date(o.starts_at), o.ends_at ? new Date(o.ends_at) : null, timezone, o.all_day);
+}

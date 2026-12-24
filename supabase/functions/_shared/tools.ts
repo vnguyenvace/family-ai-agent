@@ -14,6 +14,7 @@ import {
   fmtSpan,
   isoDays,
   localDate,
+  fmtOccurrence,
   localToUtc,
   sameClock,
   validTimeZone,
@@ -174,7 +175,7 @@ async function loadOccurrences(ctx: ToolContext, start: string, end: string): Pr
 
 function describeOccurrence(ctx: ToolContext, o: Occurrence): string {
   const parts = [
-    `- ${fmtSpan(new Date(o.starts_at), o.ends_at ? new Date(o.ends_at) : null, ctx.timezone, o.all_day)}: ${o.title}`,
+    `- ${fmtOccurrence(o, ctx.timezone)}: ${o.title}`,
   ];
   if (o.location_label) parts.push(`@ ${o.location_label}`);
   parts.push(`(${o.who.length ? o.who.join(", ") : "whole family"})`);
@@ -390,9 +391,10 @@ export function buildTools(ctx: ToolContext) {
         // clock time at home, wherever the person asking is.
         const given = givenZone(i.time_zone);
         const home = ctx.homeTimezone ?? ctx.timezone;
-        const zone = given ?? (repeatDays || monthDay ? home : ctx.timezone);
-        // A repeating event in another zone keeps its clock time there (null = home).
-        const ownZone = (repeatDays || monthDay) && given && given !== home ? given : null;
+        // All-day events are days at home (or in the zone named), wherever the person asking is.
+        const zone = given ?? (repeatDays || monthDay || i.all_day ? home : ctx.timezone);
+        // A repeating or all-day event in a named zone keeps it, even if the family's home moves later.
+        const ownZone = (repeatDays || monthDay || i.all_day) && given ? given : null;
         const label = zone === home && !given ? "home time" : zoneLabel(zone);
         const start = localToUtc(i.start, zone);
         const end = i.end ? localToUtc(i.end, zone) : null;
@@ -526,9 +528,9 @@ export function buildTools(ctx: ToolContext) {
           fields.ends_at = end?.toISOString() ?? null;
           changes.push(repeats ? `time → ${fmtSpan(start, end, zone).split(", ")[1] ?? fmtSpan(start, end, zone)} (every occurrence${zone !== ctx.timezone ? `, ${label}` : ""})` : `→ ${whenIn(ctx, start, end, zone, ev.all_day, label)}`);
         }
-        if (repeats && given && given !== eventZone) {
-          fields.timezone = given === home ? null : given;
-          changes.push(`keep it on ${zoneLabel(given)}`);
+        if (repeats && given && given !== ev.timezone) {
+          fields.timezone = given;
+          if (given !== eventZone) changes.push(`keep it on ${zoneLabel(given)}`);
         }
         if (i.location) {
           fields.location_label = i.location;

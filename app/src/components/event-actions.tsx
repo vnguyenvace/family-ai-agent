@@ -9,6 +9,10 @@ import { supabase } from '@/lib/supabase';
 
 const whenFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+/** "Mon 28 Dec": an all-day event's own date (worked out at home), else the day it starts here. */
+const dayLabel = (e: Row) =>
+  e.all_day && e.occurrence_date ? dateFmt.format(new Date(`${e.occurrence_date}T12:00:00Z`)) : dayFmt.format(new Date(e.starts_at));
 
 type Editing = { event: Row; scope: 'one' | 'all' };
 
@@ -40,7 +44,7 @@ export function useEventActions({
   function confirmDelete(e: Row) {
     if (e.recurring) {
       Alert.alert(`Delete “${e.title}”?`, 'This repeats. Delete just this one, or every time?', [
-        { text: `Only ${dayFmt.format(new Date(e.starts_at))}`, onPress: () => run(() => deleteEvent(e.event_id, e.occurrence_date)) },
+        { text: `Only ${dayLabel(e)}`, onPress: () => run(() => deleteEvent(e.event_id, e.occurrence_date)) },
         { text: 'Every time', style: 'destructive', onPress: () => run(() => deleteEvent(e.event_id)) },
         { text: 'Cancel', style: 'cancel' },
       ]);
@@ -55,7 +59,7 @@ export function useEventActions({
   function startEdit(e: Row) {
     if (!e.recurring) return setEditing({ event: e, scope: 'all' });
     Alert.alert(`Change “${e.title}”`, 'This repeats. Change just this one, or every time?', [
-      { text: `Only ${dayFmt.format(new Date(e.starts_at))}`, onPress: () => setEditing({ event: e, scope: 'one' }) },
+      { text: `Only ${dayLabel(e)}`, onPress: () => setEditing({ event: e, scope: 'one' }) },
       { text: 'Every time', onPress: () => setEditing({ event: e, scope: 'all' }) },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -64,7 +68,7 @@ export function useEventActions({
   async function open(e: Row) {
     const who = e.people.length ? e.people.map((p) => p.nickname).join(', ') : 'Whole family';
     const details = [
-      e.all_day ? `${dayFmt.format(new Date(e.starts_at))}, all day` : whenFmt.format(new Date(e.starts_at)),
+      e.all_day ? `${dayLabel(e)}, all day` : whenFmt.format(new Date(e.starts_at)),
       who,
       e.location_label,
       e.recurring ? 'Repeats' : null,

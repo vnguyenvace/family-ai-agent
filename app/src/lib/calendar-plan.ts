@@ -84,8 +84,15 @@ function alarms(o: Occurrence, forChild: boolean): { relativeOffset: number }[] 
 function details(o: Occurrence, timeZone: string, forChild: boolean, names: Map<string, string>): EntryDetails {
   const who = o.member_ids.map((id) => names.get(id)).filter(Boolean);
   const title = !forChild && who.length ? `${o.title} (${who.join(', ')})` : o.title;
-  const start = new Date(o.starts_at);
-  const end = o.ends_at ? new Date(o.ends_at) : new Date(start.getTime() + (o.all_day ? 24 * 3600_000 : 3600_000));
+  let start = new Date(o.starts_at);
+  let end = o.ends_at ? new Date(o.ends_at) : new Date(start.getTime() + (o.all_day ? 24 * 3600_000 : 3600_000));
+  if (o.all_day && o.occurrence_date) {
+    // On its own date in this phone's calendar, not home's midnight converted to where the phone is.
+    const days = Math.max(1, Math.round((end.getTime() - start.getTime()) / (24 * 3600_000)));
+    const [y, m, d] = o.occurrence_date.split('-').map(Number);
+    start = new Date(y, m - 1, d);
+    end = new Date(y, m - 1, d + days);
+  }
   return {
     title,
     startDate: start.toISOString(),

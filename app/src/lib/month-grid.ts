@@ -40,11 +40,20 @@ export function monthGrid(year: number, month: number, weekStartsOn = 1): string
   return weeks;
 }
 
+type Dated = { starts_at: string; all_day?: boolean; occurrence_date?: string | null };
+
+/**
+ * The day an event is on, for someone in `timeZone`. An all-day event is on its own date
+ * (worked out at home), not on whatever day home's midnight falls on where this phone is.
+ */
+export const dayOf = (e: Dated, timeZone: string) =>
+  e.all_day && e.occurrence_date ? e.occurrence_date : localDate(new Date(e.starts_at), timeZone);
+
 /** Events grouped by the local day they start on, each day in time order. */
-export function byLocalDate<T extends { starts_at: string }>(events: T[], timeZone: string): Map<string, T[]> {
+export function byLocalDate<T extends Dated>(events: T[], timeZone: string): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const e of [...events].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))) {
-    const date = localDate(new Date(e.starts_at), timeZone);
+    const date = dayOf(e, timeZone);
     const list = out.get(date);
     if (list) list.push(e);
     else out.set(date, [e]);

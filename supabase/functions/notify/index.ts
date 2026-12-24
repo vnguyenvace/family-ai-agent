@@ -71,7 +71,8 @@ async function runHousehold(
     admin.from("family_members").select("id, nickname, role, timezone").eq("household_id", hh.id).not("auth_user_id", "is", null),
     admin.rpc("household_occurrences", {
       p_household: hh.id,
-      p_from: new Date(now.getTime() - 3600_000).toISOString(),
+      // From two days back: an all-day event is on its date at home, which can start well before now here.
+      p_from: new Date(now.getTime() - 48 * 3600_000).toISOString(),
       p_to: localToUtc(windowEnd, hh.timezone).toISOString(),
     }),
     admin.from("homework").select("member_id, subject, description, due_date, status")
@@ -85,10 +86,12 @@ async function runHousehold(
   const { data: links } = eventIds.length
     ? await admin.from("event_members").select("event_id, member_id").in("event_id", eventIds)
     : { data: [] };
-  const occurrences = (occ ?? []).map((o: NOccurrence & { ends_at: string | null }) => ({
+  const allOccurrences = (occ ?? []).map((o: NOccurrence & { ends_at: string | null }) => ({
     ...o,
     member_ids: (links ?? []).filter((l: { event_id: string }) => l.event_id === o.event_id).map((l: { member_id: string }) => l.member_id),
   }));
+  // Reminders and alerts look at what starts from an hour ago, as before.
+  const occurrences = allOccurrences.filter((o: NOccurrence) => Date.parse(o.starts_at) >= now.getTime() - 3600_000);
 
   // Plan once per time zone the family is in, and keep what belongs to the people in it:
   // each person hears at their own local times (briefing at 7am where they are).
@@ -131,6 +134,10 @@ async function runHousehold(
       : [now.getTime() - 3600_000, localToUtc(addDays(weekEnd, 1), tz).getTime()];
     const lastDay = job.kind === "briefing" ? today : job.kind === "evening" ? tomorrow : weekEnd;
     const inPeriod = (iso: string) => Date.parse(iso) >= from && Date.parse(iso) < to;
+    // An all-day event belongs to its date, not to midnight converted to this zone.
+    const firstDay = job.kind === "evening" ? tomorrow : today;
+    const covers = (o: NOccurrence) =>
+      o.all_day ? o.occurrence_date >= firstDay && o.occurrence_date <= lastDay : inPeriod(o.starts_at);
     const [{ data: tasks }, { data: meals }] = await Promise.all([
       admin.from("tasks").select("title, due_at, owner_id").eq("household_id", hh.id).eq("status", "open").eq("approved", true)
         .lte("due_at", new Date(job.kind === "briefing" ? localToUtc(tomorrow, tz).getTime() : to).toISOString()),
@@ -142,7 +149,7 @@ async function runHousehold(
       timezone: tz,
       now,
       members: members as NMember[],
-      occurrences: occurrences.filter((o: { starts_at: string }) => inPeriod(o.starts_at)),
+      occurrences: allOccurrences.filter(covers),
       homework: ((homework ?? []) as NHomework[]).filter((h) => h.due_date <= (job.kind === "weekly" ? weekEnd : tomorrow)),
       tasks: tasks ?? [],
       meals: meals ?? [],

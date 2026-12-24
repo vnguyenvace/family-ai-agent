@@ -1,7 +1,7 @@
 // The "Next up" card children see on Today, and the emoji that make events easy to spot.
 // Pure (no React Native imports) so it can be tested with Deno.
 
-type EventLike = { title: string; type: string; starts_at: string; ends_at: string | null; all_day: boolean };
+type EventLike = { title: string; type: string; starts_at: string; ends_at: string | null; all_day: boolean; occurrence_date?: string | null };
 
 // First match wins, so specific words come before general ones. Each matches at the start of a word.
 const BY_WORD: [RegExp, string][] = [
@@ -65,9 +65,11 @@ export function whenLabel(e: EventLike, now: Date, timeZone: string, locale?: st
   const today = day(t);
   const tomorrow = day(t + 24 * HOUR); // fine for labels, even across a DST change
   if (e.all_day) {
-    if (day(start) <= today) return 'Today';
-    if (day(start) === tomorrow) return 'Tomorrow';
-    return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone }).format(start);
+    // Its own date (worked out at home), not home's midnight converted to this phone's zone.
+    const date = e.occurrence_date ?? day(start);
+    if (date <= today) return 'Today';
+    if (date === tomorrow) return 'Tomorrow';
+    return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
   }
   if (start <= t) return 'Now';
   const mins = Math.round((start - t) / 60_000);

@@ -1,5 +1,5 @@
 import { HStack, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { containerBackground, font, foregroundStyle, lineLimit, padding, widgetURL } from '@expo/ui/swift-ui/modifiers';
+import { containerBackground, font, foregroundStyle, lineLimit, padding, privacySensitive, widgetURL } from '@expo/ui/swift-ui/modifiers';
 import { createWidget, type WidgetEnvironment } from 'expo-widgets';
 import { PlatformColor } from 'react-native';
 
@@ -18,6 +18,8 @@ export type NextUpProps = {
 
 /**
  * "Next up": the next thing on today and your to-dos, on the Home Screen and the Lock Screen.
+ * Event names, times and to-dos are marked private: iOS greys them out while the phone is
+ * locked, so someone picking up a locked phone sees only "Next up" and how many to-dos there are.
  * Runs in the widget, not the app: everything it uses is declared inside the function.
  */
 const NextUp = (p: NextUpProps, env: WidgetEnvironment) => {
@@ -29,14 +31,14 @@ const NextUp = (p: NextUpProps, env: WidgetEnvironment) => {
   const root = [containerBackground(PlatformColor('systemBackground'), 'widget'), widgetURL('familyagent:///')];
 
   if (env.widgetFamily === 'accessoryInline') {
-    return <Text modifiers={root}>{p.nextTitle ? `${p.nextEmoji} ${p.nextTitle} · ${p.nextWhen}` : todoLine}</Text>;
+    return <Text modifiers={[...root, privacySensitive()]}>{p.nextTitle ? `${p.nextEmoji} ${p.nextTitle} · ${p.nextWhen}` : todoLine}</Text>;
   }
 
   if (env.widgetFamily === 'accessoryRectangular') {
     return (
       <VStack alignment="leading" spacing={1} modifiers={root}>
-        <Text modifiers={[font({ weight: 'semibold', size: 15 }), lineLimit(1)]}>{headline}</Text>
-        {p.nextTitle ? <Text modifiers={[font({ size: 13 }), lineLimit(1)]}>{p.nextWhen}</Text> : null}
+        <Text modifiers={[font({ weight: 'semibold', size: 15 }), lineLimit(1), privacySensitive()]}>{headline}</Text>
+        {p.nextTitle ? <Text modifiers={[font({ size: 13 }), lineLimit(1), privacySensitive()]}>{p.nextWhen}</Text> : null}
         <Text modifiers={[font({ size: 13 }), lineLimit(1)]}>{todoLine}</Text>
       </VStack>
     );
@@ -45,8 +47,8 @@ const NextUp = (p: NextUpProps, env: WidgetEnvironment) => {
   const next = (
     <VStack alignment="leading" spacing={3}>
       <Text modifiers={[font({ weight: 'bold', size: 11 }), foregroundStyle(accent)]}>{p.nextTitle ? 'NEXT UP' : 'TODAY'}</Text>
-      <Text modifiers={[font({ weight: 'semibold', size: 16 }), lineLimit(3)]}>{headline}</Text>
-      {p.nextTitle ? <Text modifiers={[font({ size: 13 }), foregroundStyle(secondary), lineLimit(1)]}>{p.nextWhen}</Text> : null}
+      <Text modifiers={[font({ weight: 'semibold', size: 16 }), lineLimit(3), privacySensitive()]}>{headline}</Text>
+      {p.nextTitle ? <Text modifiers={[font({ size: 13 }), foregroundStyle(secondary), lineLimit(1), privacySensitive()]}>{p.nextWhen}</Text> : null}
       <Spacer />
       <Text modifiers={[font({ weight: 'medium', size: 12 }), foregroundStyle(accent)]}>{todoLine}</Text>
     </VStack>
@@ -70,7 +72,7 @@ const NextUp = (p: NextUpProps, env: WidgetEnvironment) => {
         <Text modifiers={[font({ weight: 'bold', size: 11 }), foregroundStyle(accent)]}>TO-DO</Text>
         {p.todos.length ? (
           p.todos.map((t, i) => (
-            <Text key={i} modifiers={[font({ size: 13 }), lineLimit(1)]}>
+            <Text key={i} modifiers={[font({ size: 13 }), lineLimit(1), privacySensitive()]}>
               ○ {t}
             </Text>
           ))

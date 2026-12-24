@@ -22,6 +22,17 @@ import { supabase, type Member } from '@/lib/supabase';
 
 type KidRequestRow = { id: string; member_id: string; created_at: string };
 
+const inviteExpired = (m: Member) => !!m.invite_expires_at && Date.parse(m.invite_expires_at) <= Date.now();
+
+/** "Expires in 5 days", "Expires today", or "Expired: make a new code". */
+function expiryLabel(m: Member) {
+  if (!m.invite_expires_at) return 'Waiting to join';
+  const days = Math.ceil((Date.parse(m.invite_expires_at) - Date.now()) / 86_400_000);
+  if (days <= 0) return 'Expired: make a new code';
+  if (days === 1) return 'Expires within a day';
+  return `Expires in ${days} days`;
+}
+
 export default function FamilyScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -168,6 +179,29 @@ export default function FamilyScreen() {
     );
   }
 
+  /** An unclaimed invite: a fresh code and another 7 days (the old code stops working). */
+  async function renewInvite(m: Member) {
+    const { data, error } = await supabase.rpc('renew_invite', { p_member: m.id });
+    if (error) return Alert.alert("Couldn't make a new code", error.message);
+    const expires = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    setMembers((ms) => ms.map((x) => (x.id === m.id ? { ...x, invite_code: data, invite_expires_at: expires } : x)));
+  }
+
+  function confirmCancelInvite(m: Member) {
+    Alert.alert(`Cancel ${m.nickname}'s invite?`, 'The code stops working straight away.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Cancel invite',
+        style: 'destructive',
+        onPress: async () => {
+          const { error } = await supabase.rpc('cancel_invite', { p_member: m.id });
+          if (error) Alert.alert("Couldn't cancel it", error.message);
+          else setMembers((ms) => ms.filter((x) => x.id !== m.id));
+        },
+      },
+    ]);
+  }
+
   async function invite(role: 'parent' | 'child' | 'helper') {
     if (!nickname.trim()) return setError('Enter a nickname first.');
     setBusy(true);
@@ -253,7 +287,7 @@ export default function FamilyScreen() {
                         {formatKidCode(m.invite_code)}
                       </ThemedText>
                     </ThemedText>
-                    {isParent && (
+                    {isParent && !inviteExpired(m) && (
                       <View style={styles.links}>
                         <Pressable
                           accessibilityRole="button"
@@ -274,7 +308,28 @@ export default function FamilyScreen() {
                       </View>
                     )}
                   </View>
-                  {qrFor === m.id && (
+                  {isParent && (
+                    <View style={styles.row}>
+                      <ThemedText
+                        type="small"
+                        style={{ color: inviteExpired(m) ? theme.danger : theme.textSecondary }}>
+                        {expiryLabel(m)}
+                      </ThemedText>
+                      <View style={styles.links}>
+                        <Pressable accessibilityRole="button" onPress={() => renewInvite(m)} hitSlop={6}>
+                          <ThemedText type="small" style={[styles.link, { color: theme.accent }]}>
+                            New code
+                          </ThemedText>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" onPress={() => confirmCancelInvite(m)} hitSlop={6}>
+                          <ThemedText type="small" style={[styles.link, { color: theme.danger }]}>
+                            Cancel invite
+                          </ThemedText>
+                        </Pressable>
+                      </View>
+                    </View>
+                  )}
+                  {qrFor === m.id && !inviteExpired(m) && (
                     <View style={styles.qr}>
                       <QrCode value={inviteLink(m.invite_code)} />
                       <ThemedText type="small" themeColor="textSecondary" style={styles.center}>

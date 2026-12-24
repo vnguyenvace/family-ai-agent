@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Readable, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { askInChat } from '@/lib/ask-in-chat';
 import { colorOf, FAMILY_COLOR } from '@/lib/member-colors';
 import { loadOccurrences, type Row } from '@/lib/occurrences';
 import { DEFAULT_MINUTES, fitIn, planWindow, snap, type Span } from '@/lib/planner';
@@ -302,7 +303,7 @@ export default function PlannerScreen() {
     const ask = isChild
       ? `Help me plan ${day}: look at my events and homework and suggest times for my homework before bedtime.`
       : `Plan my day for ${day}: look at the family calendar, my to-dos and the children's homework, find the free gaps, and suggest a time for each one.`;
-    router.navigate({ pathname: '/chat', params: { ask, t: String(Date.now()), voice: '0' } });
+    askInChat(ask);
   }
 
   const planned = items.filter((i) => i.start !== null);

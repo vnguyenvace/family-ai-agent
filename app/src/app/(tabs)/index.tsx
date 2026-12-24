@@ -33,6 +33,7 @@ import { EVENT_TEMPLATES, type EventTemplate, repeatLabel, TODO_TEMPLATES, type 
 import { supabase } from '@/lib/supabase';
 import { useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
 import { syncNextUpWidget } from '@/lib/widget-sync';
+import { askInChat } from '@/lib/ask-in-chat';
 import { buildTodoList, endOfToday, summaryLine, type HomeworkRow, type TaskRow, type TodoItem } from '@/lib/todos';
 
 type PendingEvent = {
@@ -284,11 +285,8 @@ export default function TodayScreen() {
 
   /** A family helper tile opens Chat with its request (or the photo picker, or the Tutor). */
   function pickHelper(h: Helper) {
-    const params = h.tutor
-      ? { tutor: '1', t: questionId() }
-      : h.photo
-        ? { snap: h.photo, t: questionId() }
-        : { ask: h.ask!, t: questionId(), voice: '0' };
+    if (h.ask && !h.tutor && !h.photo) return askInChat(h.ask);
+    const params = h.tutor ? { tutor: '1', t: questionId() } : { snap: h.photo!, t: questionId() };
     router.navigate({ pathname: '/chat', params });
   }
   const helpers = helpersFor(member?.role);

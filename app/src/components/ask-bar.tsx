@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { VoiceOverlay } from '@/components/voice-overlay';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { askInChat } from '@/lib/ask-in-chat';
 import { handOverAttachment, pickPhoto } from '@/lib/photo';
 
 /** Makes each question new, so asking the same thing twice still sends. */
@@ -27,7 +28,7 @@ export function AskBar({ suggestions, names }: { suggestions: string[]; names: s
     if (!q) return;
     setText('');
     Keyboard.dismiss();
-    router.navigate({ pathname: '/chat', params: { ask: q, t: questionId(), voice: spoken ? '1' : '0' } });
+    askInChat(q, spoken);
   }
 
   /** ＋: a photo or PDF, then Chat opens with it attached and anything typed here as the note. */

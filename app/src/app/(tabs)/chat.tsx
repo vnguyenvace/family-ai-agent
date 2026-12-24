@@ -38,6 +38,7 @@ import {
   ChatInterrupted,
   waitForReply,
 } from "@/lib/chat";
+import { takeQuestion } from "@/lib/ask-in-chat";
 import { type PickedPhoto, pickFrom, pickPhoto, takeHandedOverAttachment } from "@/lib/photo";
 import { useSession } from "@/lib/session";
 import { useTabBarLayout } from "@/lib/tab-bar";
@@ -303,20 +304,18 @@ export default function ChatScreen() {
     } else if (h.ask) send(h.ask, true);
   }
 
-  // A question from Today's ask bar: send it once the chat has loaded.
-  // …or a "Snap a notice" tile on Today: open the photo picker with its note ready.
+  // Links into Chat: ?ask= (a question, put in the box), ?snap= (a "Snap a notice" tile: the
+  // photo picker with its note ready), ?tutor=1 (a new tutor chat).
   const {
     ask,
     snap,
     tutor: tutorParam,
     t,
-    voice,
   } = useLocalSearchParams<{
     ask?: string;
     snap?: string;
     tutor?: string;
     t?: string;
-    voice?: string;
   }>();
   // A photo or file picked with ＋ on Today: a new chat with it attached, ready for a note.
   const { attached: attachedParam, note } = useLocalSearchParams<{ attached?: string; note?: string }>();
@@ -335,29 +334,34 @@ export default function ChatScreen() {
     }, 0);
   }, [attachedParam, note, loading]);
 
+  // A question from inside the app (Today's ask bar, a helper tile, the planner): send it.
+  const { asked: askedParam } = useLocalSearchParams<{ asked?: string }>();
+  useEffect(() => {
+    if (!askedParam || loading) return;
+    const question = takeQuestion(askedParam);
+    if (!question) return;
+    usedVoice.current = question.spoken; // spoken questions get spoken answers (if on in Settings)
+    // After this render; not cancelled, so the request can't get lost.
+    setTimeout(() => send(question.question, true), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- send is a plain function; run once per question
+  }, [askedParam, loading]);
+
+  // A question in a link from outside the app (a web page, a message, Siri): put it in the
+  // message box for the person to send, never send it for them.
   const asked = useRef<string | null>(null);
   useEffect(() => {
-    if ((!ask && !snap && !tutorParam) || !t || loading || asked.current === t)
+    const key = t ?? ask ?? null;
+    if ((!ask && !snap && !tutorParam) || !key || loading || asked.current === key)
       return;
-    asked.current = t;
-    usedVoice.current = voice === "1"; // spoken questions get spoken answers (if on in Settings)
-    // After this render; not cancelled, so the request can't get lost.
-    setTimeout(
-      () =>
-        tutorParam
-          ? newChat("tutor")
-          : snap
-            ? pickHelper({
-                id: "snap",
-                emoji: "",
-                title: "",
-                subtitle: "",
-                photo: snap,
-              })
-            : send(ask!, true),
-      0,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- send is a plain function; run once per question
+    asked.current = key;
+    setTimeout(() => {
+      if (tutorParam) return newChat("tutor");
+      if (snap) return pickHelper({ id: "snap", emoji: "", title: "", subtitle: "", photo: snap });
+      newChat();
+      setDraft(ask!.slice(0, 1000));
+      setComposerFocused(true);
+    }, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- newChat is a plain function; run once per link
   }, [ask, snap, tutorParam, t, loading]);
 
   // "Try these" on the Tutor screen, from homework due soon (RLS: a child sees their own).

@@ -12,6 +12,7 @@ import { HelperTiles } from '@/components/helper-tiles';
 import { HomeZoneCard } from '@/components/home-zone-card';
 import { LaterList } from '@/components/later-list';
 import { MorningCard } from '@/components/morning-card';
+import { SetupChecklist } from '@/components/setup-checklist';
 import { Button } from '@/components/form';
 import { TodoChecklist } from '@/components/todo-checklist';
 import { TodoRequest } from '@/components/todo-request';
@@ -326,6 +327,7 @@ export default function TodayScreen() {
                   summary={summaryLine(todayEvents.length, todos, member?.id, isParent)}
                   onPlan={isHelper ? undefined : planDay}
                 />
+                {isParent && member && <SetupChecklist memberId={member.id} />}
                 {isParent && <HomeZoneCard onChanged={load} />}
 
                 <View style={styles.sectionHead}>
@@ -447,10 +449,27 @@ export default function TodayScreen() {
             )}
             ListFooterComponent={
               <>
-                {weekEmpty && (
+                {weekEmpty && !isParent && (
                   <ThemedText type="small" themeColor="textSecondary" style={styles.emptyWeek}>
                     Nothing planned this week
                   </ThemedText>
+                )}
+                {weekEmpty && isParent && (
+                  <View style={[styles.emptyCard, { backgroundColor: theme.surface }]}>
+                    <ThemedText type="smallBold">Nothing planned this week yet</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Tell nBOT what&apos;s coming up, like “Swimming every Tuesday at 4”, or snap a school notice and
+                      nBOT adds its dates.
+                    </ThemedText>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => pickHelper(helpers.find((h) => h.id === 'snap')!)}
+                      style={({ pressed }) => [styles.pill, { backgroundColor: theme.accentSoft, opacity: pressed ? 0.7 : 1 }]}>
+                      <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                        📸 Snap a notice
+                      </ThemedText>
+                    </Pressable>
+                  </View>
                 )}
                 <LaterList events={laterEvents} onPress={eventActions.open} />
               </>
@@ -528,6 +547,8 @@ const styles = StyleSheet.create({
   dayHeader: { paddingTop: Spacing.three, paddingBottom: Spacing.one, borderBottomWidth: StyleSheet.hairlineWidth },
   empty: { paddingVertical: Spacing.two, paddingLeft: 72 },
   emptyWeek: { paddingVertical: Spacing.three },
+  emptyCard: { borderRadius: 20, padding: Spacing.three, gap: Spacing.one, marginTop: Spacing.two },
+  pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, marginTop: Spacing.one },
   waiting: { gap: Spacing.two },
   helpers: { gap: Spacing.two },
   card: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one, borderWidth: 1.5 },

@@ -397,6 +397,13 @@ export default function FamilyScreen() {
             </ThemedView>
           ))}
 
+          {isParent && members.length === 1 && (
+            <ThemedText themeColor="textSecondary">
+              It&apos;s just you so far. Add your partner, the children and any helper, so nBOT knows who&apos;s who
+              and everyone sees their own day.
+            </ThemedText>
+          )}
+
           {isParent && (
             <View style={styles.section}>
               <ThemedText type="smallBold">Add someone</ThemedText>

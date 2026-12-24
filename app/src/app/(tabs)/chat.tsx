@@ -517,6 +517,11 @@ export default function ChatScreen() {
                       >
                         Where should we start?
                       </ThemedText>
+                      {member?.role === "helper" && (
+                        <ThemedText type="small" themeColor="textSecondary" style={[styles.center, styles.allowance]}>
+                          You can send nBOT 10 messages a day. Anything you add waits for a parent’s OK.
+                        </ThemedText>
+                      )}
                       {/* A plain View, so the row of cards keeps its own height. */}
                       <View>
                         <HelperTiles helpers={helpers} onPick={pickHelper} />
@@ -872,6 +877,7 @@ const styles = StyleSheet.create({
   inputOpen: { paddingHorizontal: Spacing.two, paddingTop: 4, minHeight: 44 },
   sendButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginLeft: 2 },
   greetingLine: { fontSize: 20, lineHeight: 28, marginBottom: Spacing.three },
+  allowance: { marginTop: -Spacing.two, marginBottom: Spacing.three },
   error: { paddingHorizontal: Spacing.three },
   confirmAll: {
     alignItems: "center",

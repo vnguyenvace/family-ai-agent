@@ -53,6 +53,7 @@ export default {
         p_ends_at: end?.toISOString() ?? null,
         p_location_label: text(body.location, 80),
       });
+      if (error?.message?.includes("requests waiting")) return fail(429, error.message); // 10 already waiting
       if (error || !data) return fail(500, "Couldn't send the request.");
       id = data as string;
       what = "an event";
@@ -72,6 +73,7 @@ export default {
       const { data, error } = await db.from("tasks")
         .insert({ household_id: me.household_id, owner_id: me.id, title, due_at: due?.toISOString() ?? null })
         .select("id").single();
+      if (error?.message?.includes("requests waiting")) return fail(429, error.message); // 10 already waiting
       if (error || !data) return fail(500, "Couldn't send the request.");
       id = data.id;
       what = "a to-do";

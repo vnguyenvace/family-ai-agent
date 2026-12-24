@@ -105,6 +105,38 @@ const CHILD: Helper[] = [
   },
 ];
 
-/** Helpers for this person; none for helpers (housekeepers), who don't use the assistant. */
+// For family helpers (housekeeper, nanny): their own day, and requests a parent approves.
+const HELPER: Helper[] = [
+  {
+    id: 'my-day',
+    emoji: '📋',
+    title: 'My day',
+    subtitle: "What's on for me",
+    ask: 'What do I have today and tomorrow?',
+  },
+  {
+    id: 'ask-todo',
+    emoji: '📝',
+    title: 'Ask for a to-do',
+    subtitle: 'A parent OKs it',
+    ask: "I'd like to add a to-do for myself. Ask me what it is and when it's due, then send it to a parent to OK.",
+  },
+  {
+    id: 'ask-event',
+    emoji: '📅',
+    title: 'Ask for an event',
+    subtitle: 'A parent approves it',
+    ask: "I'd like to add an event. Ask me what it is, when, and who it's for (me or one of the children), then send it to a parent to approve.",
+  },
+  {
+    id: 'snap-card',
+    emoji: '📸',
+    title: 'Snap a card or note',
+    subtitle: 'Appointment to calendar',
+    photo: 'Add this to the calendar for a parent to approve.',
+  },
+];
+
+/** One-tap starts for this person's role. */
 export const helpersFor = (role: string | undefined): Helper[] =>
-  role === 'parent' ? PARENT : role === 'child' ? CHILD : [];
+  role === 'parent' ? PARENT : role === 'child' ? CHILD : role === 'helper' ? HELPER : [];

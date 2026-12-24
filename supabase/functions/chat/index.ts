@@ -29,10 +29,13 @@ import {
 import { buildTools, type Me, type MemberRef, type ToolContext } from "../_shared/tools.ts";
 import { checkPdf, cleanFileName } from "../_shared/document.ts";
 import { addStep, newTally, recordUsage } from "../_shared/usage.ts";
-import { sameClock, validTimeZone } from "../_shared/time.ts";
+import { localDate, localToUtc, sameClock, validTimeZone } from "../_shared/time.ts";
 
 const MODEL = Deno.env.get("CHAT_MODEL") ?? "claude-sonnet-5-5"; // chosen for speed (~2.4s vs 3.5s on Opus)
 const RATE_LIMIT = { messages: 20, windowMinutes: 10 };
+// Helpers (housekeeper, nanny…) ask simple things: a faster, cheaper model, and a daily allowance.
+const HELPER_MODEL = Deno.env.get("HELPER_MODEL") ?? "claude-haiku-5-5";
+const HELPER_DAILY = { messages: 10, attachments: 1 };
 const MAX_TOOL_ITERATIONS = 8;
 const HOUR = 60 * 60 * 1000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -88,8 +91,6 @@ export default {
       return error(500, "Could not load your profile");
     }
     if (!meRow) return error(403, "Join a household first");
-    // Helpers (housekeeper, nanny…) see their to-dos and events in the app but don't use the assistant.
-    if (meRow.role === "helper") return error(403, "The assistant is for family members. Your to-dos are on the Today tab.");
     const me: Me = { id: meRow.id, household_id: meRow.household_id, nickname: meRow.nickname, role: meRow.role };
     // deno-lint-ignore no-explicit-any
     const homeTimezone: string = (meRow.households as any)?.timezone ?? "UTC";
@@ -107,6 +108,24 @@ export default {
     if ((count ?? 0) >= RATE_LIMIT.messages) {
       return error(429, "You're sending messages quickly. Try again in a few minutes.");
     }
+
+    // Helpers: 10 messages a day (from midnight where they are), at most one of them a photo or file.
+    const isHelper = me.role === "helper";
+    if (isHelper) {
+      const midnight = localToUtc(localDate(new Date(), timezone), timezone).toISOString();
+      const { data: today } = await admin.from("messages").select("content")
+        .eq("member_id", me.id).eq("role", "user").gte("created_at", midnight).limit(50);
+      const sent = today ?? [];
+      if (sent.length >= HELPER_DAILY.messages) {
+        return error(429, `You've used today's ${HELPER_DAILY.messages} messages with nBOT. The quick-add buttons on Today still work, and you can ask again tomorrow.`);
+      }
+      // deno-lint-ignore no-explicit-any
+      const attached = sent.filter((m: any) => /^(📷|📎)/u.test(m.content?.[0]?.text ?? "")).length;
+      if ((hasImage || hasDoc) && attached >= HELPER_DAILY.attachments) {
+        return error(429, "You can send one photo or file a day. Type your question instead, or try again tomorrow.");
+      }
+    }
+    const model = isHelper ? HELPER_MODEL : MODEL;
 
     // Which conversation: the one the app names, a new one, or (older app versions) the latest.
     let conversation: { id: string; title: string; kind: string } | null = null;
@@ -126,8 +145,8 @@ export default {
           household_id: me.household_id,
           member_id: me.id,
           // A new tutor chat (from the Tutor screen) gets tutoring instructions on every turn.
-          kind: body?.mode === "tutor" ? "tutor" : "chat",
-          title: `${body?.mode === "tutor" ? "📚 " : ""}${hasDoc ? `📎 ${message ? conversationTitle(message, false) : docName}` : conversationTitle(message, hasImage)}`,
+          kind: body?.mode === "tutor" && !isHelper ? "tutor" : "chat",
+          title: `${body?.mode === "tutor" && !isHelper ? "📚 " : ""}${hasDoc ? `📎 ${message ? conversationTitle(message, false) : docName}` : conversationTitle(message, hasImage)}`,
         })
         .select("id, title, kind").single();
       if (convError || !data) {
@@ -162,6 +181,12 @@ export default {
       }
     }
     const memberList: MemberRef[] = members.data ?? [];
+    // A helper can only read themself (RLS); their requests can be for the children, so add their names.
+    if (isHelper) {
+      const { data: kids } = await admin.from("family_members").select("id, nickname, role, timezone")
+        .eq("household_id", me.household_id).eq("role", "child").not("auth_user_id", "is", null).order("nickname");
+      memberList.push(...(kids ?? []));
+    }
     // Children can't read other members (RLS), so look up just the parents' nicknames.
     const parents = me.role === "parent"
       ? memberList.filter((m) => m.role === "parent").map((m) => m.nickname)
@@ -229,17 +254,17 @@ export default {
     const answer = async (onText?: (delta: string) => void, onStatus?: (status: string) => void) => {
       toolCtx.onStatus = onStatus;
       let reply: string;
-      const tally = newTally(MODEL); // every Claude call in this reply, for cost per family
+      const tally = newTally(model); // every Claude call in this reply, for cost per family
       let failed = true;
       try {
         const runner = anthropic.beta.messages.toolRunner({
-          model: MODEL,
+          model,
           max_tokens: 16000,
           max_iterations: MAX_TOOL_ITERATIONS,
           stream: true,
           output_config: { effort: "low" }, // chat: short answers, low latency
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default", // a policy decline is retried on Anthropic's recommended model
+          // A policy decline is retried on Anthropic's recommended model (not offered for Haiku).
+          ...(isHelper ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
           tools: buildTools(toolCtx),
           system: [
             { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },

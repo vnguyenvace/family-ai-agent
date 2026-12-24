@@ -406,12 +406,25 @@ export function buildTools(ctx: ToolContext) {
         if (!Number.isInteger(everyWeeks) || everyWeeks < 1 || everyWeeks > 52) throw new ToolError("every_weeks must be a whole number from 1 to 52");
         if (i.repeat?.until && i.repeat.until < i.start.slice(0, 10)) throw new ToolError("repeat.until is before the start");
 
-        if (ctx.me.role === "child") {
-          if (repeatDays || monthDay) throw new ToolError("Children can only add one-off events. Suggest asking a parent for a repeating one.");
+        if (ctx.me.role === "child" || ctx.me.role === "helper") {
+          const who = ctx.me.role === "child" ? "Children" : "Helpers";
+          if (repeatDays || monthDay) throw new ToolError(`${who} can only ask for one-off events. Suggest asking a parent for a repeating one.`);
+          // A helper's request can be for themself and/or the children; a child's is always their own.
+          let forMembers: MemberRef[] = [];
+          if (ctx.me.role === "helper") {
+            forMembers = i.members.map((n) => resolveMember(ctx, n));
+            const bad = forMembers.find((m) => m.id !== ctx.me.id && m.role !== "child");
+            if (bad) throw new ToolError(`A helper's request can be for themself or the children, not ${bad.nickname}.`);
+          }
+          const forNames = forMembers.filter((m) => m.id !== ctx.me.id).map((m) => m.nickname);
           return propose(ctx, {
             kind: "create_event",
-            payload: { child: true, title: i.title, type: i.type, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null, location_label: i.location ?? null },
-            summary: `Add “${i.title}” – ${whenIn(ctx, start, end, zone, i.all_day, label)}${i.location ? ` at ${i.location}` : ""} (a parent will need to approve it)`,
+            payload: {
+              child: true, // proposed through propose_event: waits for a parent
+              title: i.title, type: i.type, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null, location_label: i.location ?? null,
+              ...(forMembers.length ? { member_ids: forMembers.map((m) => m.id) } : {}),
+            },
+            summary: `Add “${i.title}” – ${whenIn(ctx, start, end, zone, i.all_day, label)}${i.location ? ` at ${i.location}` : ""}${forNames.length ? ` for ${forNames.join(", ")}` : ""} (a parent will need to approve it)`,
           });
         }
 
@@ -648,7 +661,7 @@ export function buildTools(ctx: ToolContext) {
 
     tool({
       name: "add_task",
-      description: "Propose adding a family task (shopping, forms, payments, chores). Parents only.",
+      description: "Propose adding a family task (shopping, forms, payments, chores). Parents, or a helper for their own to-do (a parent OKs it).",
       inputSchema: z.strictObject({
         title: z.string(),
         category: z.string().optional(),
@@ -656,13 +669,17 @@ export function buildTools(ctx: ToolContext) {
         owner: z.string().optional().describe("Nickname of who should do it; omit for unassigned"),
       }),
       run: (i) => {
-        requireParent(ctx, "add tasks");
-        const owner = i.owner ? resolveMember(ctx, i.owner) : null;
+        const helper = ctx.me.role === "helper";
+        if (!helper) requireParent(ctx, "add tasks");
+        if (helper && i.owner && resolveMember(ctx, i.owner).id !== ctx.me.id) {
+          throw new ToolError("A helper can only add to-dos for themself. Suggest asking a parent for someone else's.");
+        }
+        const owner = helper ? (ctx.members.find((m) => m.id === ctx.me.id) ?? null) : i.owner ? resolveMember(ctx, i.owner) : null;
         const due = i.due ? localToUtc(i.due, ctx.timezone) : null;
         return propose(ctx, {
           kind: "add_task",
-          payload: { title: i.title, category: i.category ?? null, due_at: due?.toISOString() ?? null, owner_id: owner?.id ?? null },
-          summary: `Add task “${i.title}”${owner ? ` for ${owner.nickname}` : ""}${due ? `, due ${fmtSpan(due, null, ctx.timezone, i.due!.length === 10)}` : ""}`,
+          payload: { title: i.title, category: i.category ?? null, due_at: due?.toISOString() ?? null, owner_id: helper ? ctx.me.id : owner?.id ?? null },
+          summary: `Add task “${i.title}”${owner && !helper ? ` for ${owner.nickname}` : ""}${due ? `, due ${fmtSpan(due, null, ctx.timezone, i.due!.length === 10)}` : ""}${helper ? " (a parent will need to OK it)" : ""}`,
         });
       },
     }),
@@ -712,6 +729,11 @@ export function buildTools(ctx: ToolContext) {
     },
   });
 
+  // Helpers: their own schedule and to-dos, meals, and requests a parent approves. Nothing else.
+  if (ctx.me.role === "helper") {
+    const allowed = new Set(["list_family", "list_schedule", "list_tasks", "get_meal_plan", "create_event", "add_task", "complete_task"]);
+    return [...readTools, ...writeTools, withdrawTool].filter((t) => allowed.has(t.name) || t === withdrawTool);
+  }
   return [...readTools, ...writeTools, withdrawTool];
 }
 

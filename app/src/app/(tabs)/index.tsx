@@ -70,7 +70,7 @@ export default function TodayScreen() {
   const { space: tabBarSpace } = useTabBarLayout();
   const [askBarHeight, setAskBarHeight] = useState(64);
   const isChild = member?.role === 'child';
-  const isHelper = member?.role === 'helper'; // sees only what's assigned to them; no assistant
+  const isHelper = member?.role === 'helper'; // sees only what's assigned to them; asks nBOT a few times a day
   const [events, setEvents] = useState<Row[]>([]);
   const [laterEvents, setLaterEvents] = useState<Row[]>([]); // the next few events after this week
   const [waiting, setWaiting] = useState<PendingEvent[]>([]); // events children added, for a parent to OK
@@ -311,7 +311,7 @@ export default function TodayScreen() {
             stickySectionHeadersEnabled={false}
             contentContainerStyle={[
               styles.list,
-              { paddingTop: insets.top + Spacing.two, paddingBottom: tabBarSpace + (isHelper ? Spacing.two : askBarHeight + Spacing.two) },
+              { paddingTop: insets.top + Spacing.two, paddingBottom: tabBarSpace + askBarHeight + Spacing.two },
             ]}
             scrollIndicatorInsets={{ top: insets.top, bottom: tabBarSpace }}
             onScroll={tabBar.onScroll}
@@ -467,23 +467,21 @@ export default function TodayScreen() {
             )}
           />
           <TopFade />
-          {!isHelper && (
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-              pointerEvents="box-none"
-              style={[styles.askDock, Readable, { bottom: tabBarSpace - Spacing.two }]}>
-              <Animated.View
-                style={
-                  tabBar.shown && {
-                    opacity: tabBar.shown,
-                    transform: [{ translateY: tabBar.shown.interpolate({ inputRange: [0, 1], outputRange: [tabBarSpace + askBarHeight, 0] }) }],
-                  }
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            pointerEvents="box-none"
+            style={[styles.askDock, Readable, { bottom: tabBarSpace - Spacing.two }]}>
+            <Animated.View
+              style={
+                tabBar.shown && {
+                  opacity: tabBar.shown,
+                  transform: [{ translateY: tabBar.shown.interpolate({ inputRange: [0, 1], outputRange: [tabBarSpace + askBarHeight, 0] }) }],
                 }
-                onLayout={(e) => setAskBarHeight(e.nativeEvent.layout.height)}>
-                <AskBar suggestions={suggestionsFor(member?.role)} names={names} />
-              </Animated.View>
-            </KeyboardAvoidingView>
-          )}
+              }
+              onLayout={(e) => setAskBarHeight(e.nativeEvent.layout.height)}>
+              <AskBar suggestions={suggestionsFor(member?.role)} names={names} />
+            </Animated.View>
+          </KeyboardAvoidingView>
           {/* Mounted only while open, so each request starts empty. */}
           {isHelper && eventTemplate && (
             <EventRequest

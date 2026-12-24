@@ -6,7 +6,6 @@ import { useEffect } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
-import { useSession } from '@/lib/session';
 import { TAB_BAR_HEIGHT, TabBarProvider, useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
 
 const glass = isLiquidGlassAvailable();
@@ -30,7 +29,7 @@ function TabButton({ icon, label, isFocused, ref, ...props }: TabButtonProps) {
 }
 
 /** The slim floating glass bar. It slides away while scrolling down and returns on the way up. */
-function FloatingBar({ helper }: { helper: boolean }) {
+function FloatingBar() {
   const theme = useTheme();
   const { barBottom } = useTabBarLayout();
   const { shown } = useTabBarScroll();
@@ -52,11 +51,9 @@ function FloatingBar({ helper }: { helper: boolean }) {
         <TabTrigger name="index" asChild>
           <TabButton icon="house" label="Today" />
         </TabTrigger>
-        {!helper && (
-          <TabTrigger name="chat" asChild>
-            <TabButton icon="bubble.left.and.bubble.right" label="Chat" />
-          </TabTrigger>
-        )}
+        <TabTrigger name="chat" asChild>
+          <TabButton icon="bubble.left.and.bubble.right" label="Chat" />
+        </TabTrigger>
         <TabTrigger name="family" asChild>
           <TabButton icon="circle.grid.2x2" label="Family and settings" />
         </TabTrigger>
@@ -77,7 +74,6 @@ function ShowBarOnTabChange() {
 }
 
 export default function AppTabs() {
-  const helper = useSession().member?.role === 'helper'; // helpers don't use the assistant
   return (
     <TabBarProvider>
       <Tabs style={styles.flex}>
@@ -88,7 +84,7 @@ export default function AppTabs() {
           <TabTrigger name="chat" href="/chat" />
           <TabTrigger name="family" href="/family" />
         </TabList>
-        <FloatingBar helper={helper} />
+        <FloatingBar />
         <ShowBarOnTabChange />
       </Tabs>
     </TabBarProvider>

@@ -72,8 +72,9 @@ export default {
       }
     }
 
-    // A child's new event waits for a parent: tell the parents.
-    if (status === "confirmed" && action.kind === "create_event" && action.payload?.child) {
+    // A child's or helper's new event, or a helper's to-do, waits for a parent: tell the parents.
+    const helperTask = action.kind === "add_task" && me.role === "helper";
+    if (status === "confirmed" && ((action.kind === "create_event" && action.payload?.child) || helperTask)) {
       try {
         const [{ data: parents }, { data: hh }] = await Promise.all([
           admin.from("family_members").select("id, timezone").eq("household_id", me.household_id).eq("role", "parent")
@@ -86,8 +87,10 @@ export default {
           member_id: p.id,
           kind: "approval" as const,
           ref: action.id,
-          title: `${me.nickname} added an event`,
-          body: `“${action.payload.title}” – ${when(p.timezone)}. Tap to approve it.`,
+          title: helperTask ? `${me.nickname} asked for a to-do` : `${me.nickname} added an event`,
+          body: helperTask
+            ? `“${action.payload.title}”. Tap to OK it.`
+            : `“${action.payload.title}” – ${when(p.timezone)}. Tap to approve it.`,
           url: "/",
         })));
       } catch (e) {

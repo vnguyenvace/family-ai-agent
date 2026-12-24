@@ -25,6 +25,7 @@ export async function executeAction(db: Db, me: Me, kind: ActionKind, p: Payload
           p_starts_at: p.starts_at,
           p_ends_at: p.ends_at,
           p_location_label: p.location_label,
+          ...(p.member_ids?.length ? { p_member_ids: p.member_ids } : {}), // a helper's request for the children
         }));
         return;
       }

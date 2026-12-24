@@ -36,6 +36,8 @@ import {
   loadChat,
   streamChat,
   ChatInterrupted,
+  ChatNetworkError,
+  findSentQuestion,
   waitForReply,
 } from "@/lib/chat";
 import { takeQuestion } from "@/lib/ask-in-chat";
@@ -167,9 +169,9 @@ export default function ChatScreen() {
     setPhoto(null);
     setSending(true);
     setError(null);
-    try {
-      setLive({ text: "", status: "" });
-      const { reply, conversation: conv } = await streamChat(
+    const startedAt = Date.now();
+    const attempt = () =>
+      streamChat(
         text,
         attached
           ? attached.kind === "photo"
@@ -183,6 +185,28 @@ export default function ChatScreen() {
         fresh ? null : (conversation?.id ?? null),
         fresh ? "chat" : newMode,
       );
+    try {
+      setLive({ text: "", status: "" });
+      let result;
+      try {
+        result = await attempt();
+      } catch (first) {
+        if (!(first instanceof ChatNetworkError) || !member) throw first;
+        // The request didn't get an answer (a Wi-Fi blip, or the app just waking up).
+        // If the question reached the server anyway, wait for its reply; otherwise try once more.
+        await new Promise((r) => setTimeout(r, 1500));
+        const sent = await findSentQuestion(member.id, startedAt).catch(() => null);
+        if (sent) throw new ChatInterrupted(sent.conversation, sent.askedAt);
+        try {
+          result = await attempt();
+        } catch (second) {
+          if (second instanceof ChatNetworkError) {
+            throw new Error(`Could not reach the assistant. Check your connection and try again. (${second.reason})`);
+          }
+          throw second;
+        }
+      }
+      const { reply, conversation: conv } = result;
       if (conv) setConversation(conv);
       setMessages((m) => [
         reply,

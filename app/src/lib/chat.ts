@@ -144,8 +144,8 @@ export async function streamChat(
         ...(conversationId ? { conversation_id: conversationId } : { new_conversation: true, mode }),
       }),
     });
-  } catch {
-    throw new Error('Could not reach the assistant. Check your connection.');
+  } catch (e) {
+    throw new ChatNetworkError((e as Error)?.message ?? 'unknown');
   }
   if (!res.ok || !res.body) {
     const body = await res.json().catch(() => null);
@@ -165,7 +165,7 @@ export async function streamChat(
       // Usually the app went to the background and iOS dropped the connection.
       // The server keeps going and saves the reply, so wait for it instead of failing.
       if (started) throw new ChatInterrupted(started.conversation, started.question.created_at);
-      throw e;
+      throw new ChatNetworkError((e as Error)?.message ?? 'connection lost'); // Chat checks whether it arrived
     }
     const { value, done } = chunk;
     if (done) break;
@@ -188,7 +188,38 @@ export async function streamChat(
     }
   }
   if (started) throw new ChatInterrupted(started.conversation, started.question.created_at);
-  throw new Error('The reply was cut off. Please try again.');
+  throw new ChatNetworkError('the reply was cut off'); // Chat checks whether the question arrived
+}
+
+/** The request failed before the server answered (no connection, or the app was just waking up). */
+export class ChatNetworkError extends Error {
+  constructor(readonly reason: string) {
+    super('Could not reach the assistant. Check your connection.');
+  }
+}
+
+/**
+ * After a failed request: did the question reach the server anyway? Returns its conversation and
+ * when it was saved if this person sent a message since `since` (ms), so the app can wait for
+ * the reply instead of sending it twice.
+ */
+export async function findSentQuestion(memberId: string, since: number) {
+  const { data } = await supabase
+    .from('messages')
+    .select('created_at, conversation_id')
+    .eq('member_id', memberId)
+    .eq('role', 'user')
+    .gte('created_at', new Date(since - 60_000).toISOString()) // allow for the phone's clock being off
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data?.conversation_id) return null;
+  const { data: conversation } = await supabase
+    .from('conversations')
+    .select('id, title, kind')
+    .eq('id', data.conversation_id)
+    .maybeSingle();
+  return conversation ? { conversation: conversation as Pick<Conversation, 'id' | 'title' | 'kind'>, askedAt: data.created_at } : null;
 }
 
 /** The connection dropped after the question reached the server: its reply is still on the way. */

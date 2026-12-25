@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Pressable,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
+// The gesture library's ScrollView, so swiping the cards never switches tabs.
+import { ScrollView } from "react-native-gesture-handler";
 
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";

@@ -1,12 +1,16 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTheme } from '@/hooks/use-theme';
 import { TAB_BAR_HEIGHT, TabBarProvider, useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
+import { swipeTarget } from '@/lib/tab-swipe';
 
 const glass = isLiquidGlassAvailable();
 
@@ -73,11 +77,60 @@ function ShowBarOnTabChange() {
   return null;
 }
 
+/**
+ * Swipe sideways anywhere on a tab to move to the next one, like turning pages. The page
+ * leans with the finger, and the new tab slides in from the side it came from. Sideways
+ * scrollers on the page (today's cards, tiles, chips) scroll as before: they win the touch.
+ */
+function SwipeBetweenTabs({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const lean = useSharedValue(0);
+
+  function finish(dx: number, vx: number) {
+    const target = swipeTarget(pathname, dx, vx);
+    if (!target) {
+      lean.set(withSpring(0, { damping: 20, stiffness: 260 }));
+      return;
+    }
+    router.navigate(target as never);
+    // The new tab comes in from the side the finger was moving away from.
+    lean.set(dx < 0 ? 48 : -48);
+    lean.set(withTiming(0, { duration: 200 }));
+  }
+
+  const pan = Gesture.Pan()
+    .activeOffsetX([-24, 24]) // clearly sideways before it counts…
+    .failOffsetY([-14, 14]) // …and scrolling up or down always wins
+    .onUpdate((e) => {
+      lean.set(e.translationX * 0.25);
+    })
+    .onEnd((e) => {
+      scheduleOnRN(finish, e.translationX, e.velocityX);
+    })
+    .onFinalize((_e, success) => {
+      if (!success) lean.set(withSpring(0));
+    });
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateX: lean.get() }],
+    opacity: 1 - Math.min(Math.abs(lean.get()) / 240, 0.25),
+  }));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Reanimated.View style={[styles.flex, style]}>{children}</Reanimated.View>
+    </GestureDetector>
+  );
+}
+
 export default function AppTabs() {
   return (
+    <GestureHandlerRootView style={styles.flex}>
     <TabBarProvider>
       <Tabs style={styles.flex}>
-        <TabSlot style={styles.flex} />
+        <SwipeBetweenTabs>
+          <TabSlot style={styles.flex} />
+        </SwipeBetweenTabs>
         {/* The routes; the visible buttons are in FloatingBar. */}
         <TabList style={styles.hiddenList}>
           <TabTrigger name="index" href="/" />
@@ -88,6 +141,7 @@ export default function AppTabs() {
         <ShowBarOnTabChange />
       </Tabs>
     </TabBarProvider>
+    </GestureHandlerRootView>
   );
 }
 

@@ -130,7 +130,11 @@
         }
       ],
       "./plugins/app-intents",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      [
+        "@react-native-google-signin/google-signin",
+        { "iosUrlScheme": "com.googleusercontent.apps.412633634140-34q7jsos0q11muat1l2safahdkci4o0h" }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,9 +1,9 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import * as StoreReview from 'expo-store-review';
-import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
-import { AUTH_REDIRECT, firstName, readAuthRedirect } from './auth-redirect';
+import { firstName } from './auth-redirect';
 import { shouldAskForRating } from './rating';
 import { supabase } from './supabase';
 
@@ -32,30 +32,35 @@ export async function signInWithApple(): Promise<string | null> {
   }
 }
 
+// nBOT's iOS client in Google Cloud. Not a secret: it is built into the app either way.
+const GOOGLE_IOS_CLIENT_ID = '412633634140-34q7jsos0q11muat1l2safahdkci4o0h.apps.googleusercontent.com';
+let googleReady = false;
+
 /**
- * Sign in with Google, on Google's own page in a sheet over the app. Nothing from Google runs
- * inside nBOT. Returns an error message, or null when signed in or cancelled.
+ * Sign in with Google, using Google's own iOS sign-in (so Google shows nBOT, not our server's
+ * address). Returns an error message, or null when signed in or cancelled.
  */
 export async function signInWithGoogle(): Promise<string | null> {
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
-  });
-  if (error || !data.url) return error?.message ?? 'Could not start Google sign-in.';
-  const result = await WebBrowser.openAuthSessionAsync(data.url, AUTH_REDIRECT);
-  if (result.type !== 'success') return null; // closed the sheet
-  const back = readAuthRedirect(result.url);
-  if (!back) return 'Google sign-in did not finish. Please try again.';
-  if (back.kind === 'error') return back.message;
-  const { data: signedIn, error: sessionError } =
-    back.kind === 'tokens'
-      ? await supabase.auth.setSession({ access_token: back.access_token, refresh_token: back.refresh_token })
-      : await supabase.auth.exchangeCodeForSession(back.code);
-  if (sessionError) return sessionError.message;
-  const meta = signedIn.user?.user_metadata;
-  const name = firstName(meta?.given_name ?? meta?.full_name ?? meta?.name);
-  if (name) localStorage.setItem(SIGNUP_NAME_KEY, name);
-  return null;
+  try {
+    if (!googleReady) {
+      GoogleSignin.configure({ iosClientId: GOOGLE_IOS_CLIENT_ID });
+      googleReady = true;
+    }
+    // Always offer the account picker, rather than reusing the last Google account.
+    if (GoogleSignin.hasPreviousSignIn()) await GoogleSignin.signOut();
+    const result = await GoogleSignin.signIn();
+    if (result.type !== 'success') return null; // closed the sheet
+    const { idToken, user } = result.data;
+    if (!idToken) return 'Google did not confirm who you are. Please try again.';
+    const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken });
+    if (error) return error.message;
+    const name = firstName(user.givenName ?? user.name);
+    if (name) localStorage.setItem(SIGNUP_NAME_KEY, name);
+    return null;
+  } catch (e) {
+    if (isErrorWithCode(e) && e.code === statusCodes.SIGN_IN_CANCELLED) return null;
+    return 'Could not sign in with Google. Please try again.';
+  }
 }
 
 /** Did this person sign in with Apple? Their Apple sign-in is cancelled when the account is deleted. */

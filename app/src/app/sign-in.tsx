@@ -2,7 +2,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button, ErrorText, Field } from "@/components/form";
@@ -154,20 +154,26 @@ export default function SignInScreen() {
             onPress={submit}
             busy={busy}
           />
-          <Button
-            variant="secondary"
-            title={
-              mode === "sign-in"
-                ? "New here? Create an account"
-                : "Have an account? Sign in"
-            }
-            onPress={() => setMode(mode === "sign-in" ? "sign-up" : "sign-in")}
-          />
-          <Button
-            variant="secondary"
-            title="I'm a kid – sign in with my family"
-            onPress={() => router.push("/kid-sign-in")}
-          />
+          {/* Text links, not buttons, so the whole screen fits without scrolling. */}
+          <View style={styles.links}>
+            <Pressable
+              hitSlop={Spacing.two}
+              accessibilityRole="button"
+              onPress={() => setMode(mode === "sign-in" ? "sign-up" : "sign-in")}
+            >
+              <ThemedText type="small" themeColor="textSecondary">
+                {mode === "sign-in" ? "New here? " : "Have an account? "}
+                <ThemedText type="smallBold" themeColor="accent">
+                  {mode === "sign-in" ? "Create an account" : "Sign in"}
+                </ThemedText>
+              </ThemedText>
+            </Pressable>
+            <Pressable hitSlop={Spacing.two} accessibilityRole="button" onPress={() => router.push("/kid-sign-in")}>
+              <ThemedText type="smallBold" themeColor="accent">
+                I&apos;m a kid
+              </ThemedText>
+            </Pressable>
+          </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -179,19 +185,26 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   container: {
     flexGrow: 1,
-    paddingVertical: Spacing.three,
+    paddingVertical: Spacing.two,
     justifyContent: "center",
     paddingHorizontal: Spacing.four,
-    gap: Spacing.three,
+    gap: Spacing.two + Spacing.one,
   },
   brand: {
     alignItems: "center",
-    gap: Spacing.two,
-    marginBottom: Spacing.three,
+    gap: Spacing.one,
+    marginBottom: Spacing.two,
   },
-  icon: { width: 120, height: 120 },
-  iconSmall: { width: 64, height: 64 },
+  icon: { width: 80, height: 80 },
+  iconSmall: { width: 52, height: 52 },
   apple: { height: 52 },
+  links: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: Spacing.one,
+    paddingTop: Spacing.one,
+  },
   divider: { flexDirection: "row", alignItems: "center", gap: Spacing.two },
   line: { flex: 1, height: StyleSheet.hairlineWidth },
   center: { textAlign: "center" },

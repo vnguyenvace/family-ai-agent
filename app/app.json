@@ -2,7 +2,7 @@
   "expo": {
     "name": "nBOT",
     "slug": "family-ai-agent",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/app-icon.png",
     "scheme": "familyagent",
@@ -21,7 +21,8 @@
       },
       "runtimeVersion": {
         "policy": "fingerprint"
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -128,7 +129,8 @@
           "disableAndroid": true
         }
       ],
-      "./plugins/app-intents"
+      "./plugins/app-intents",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,

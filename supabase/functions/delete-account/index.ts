@@ -1,10 +1,12 @@
-// POST /functions/v1/delete-account  { "confirm": "DELETE" }  ->  { "deleted": "account" | "family" }
+// POST /functions/v1/delete-account  { "confirm": "DELETE", "apple_code"?: string }  ->  { "deleted": "account" | "family" }
 // Apple requires in-app account deletion. Rules:
 // - A child, or a parent while another parent remains: delete their own login and data.
 // - The last parent: delete the whole family (all data, and the other members' logins),
 //   because a family can't exist without a parent.
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { withSupabase } from "@supabase/server";
+
+import { revokeAppleSignIn } from "../_shared/apple.ts";
 
 const error = (status: number, message: string) => Response.json({ error: message }, { status });
 
@@ -16,6 +18,11 @@ export default {
 
     const admin = ctx.supabaseAdmin;
     const userId = ctx.userClaims!.id;
+
+    // Signed in with Apple: give up nBOT's access to their Apple ID too (Apple requires it).
+    if (typeof body.apple_code === "string" && body.apple_code) {
+      console.log(JSON.stringify({ event: "delete-account", apple: await revokeAppleSignIn(body.apple_code) }));
+    }
 
     const { data: me, error: meError } = await admin
       .from("family_members")

@@ -43,6 +43,7 @@ import {
 import { takeQuestion } from "@/lib/ask-in-chat";
 import { type PickedPhoto, pickFrom, pickPhoto, takeHandedOverAttachment } from "@/lib/photo";
 import { useSession } from "@/lib/session";
+import { maybeAskForRating } from "@/lib/social-sign-in";
 import { useTabBarLayout } from "@/lib/tab-bar";
 import { hideNextLine } from "@/lib/format";
 import { tutorSuggestions, type TutorHomework } from "@/lib/tutor";
@@ -291,6 +292,8 @@ export default function ChatScreen() {
         syncCalendars().catch((e: Error) =>
           console.warn("Calendar sync failed:", e.message),
         );
+        // A good moment to ask for an App Store rating (now and then; iOS decides if it shows).
+        maybeAskForRating().catch(() => {});
       }
     } catch (e) {
       setError((e as Error).message);

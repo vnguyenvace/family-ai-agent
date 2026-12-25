@@ -17,6 +17,7 @@ import { inviteLink, inviteMessage } from '@/lib/invite';
 import { formatKidCode, isPin, kidSignInLink } from '@/lib/kid-code';
 import { assignMissingColors, colorOf, MEMBER_PALETTE } from '@/lib/member-colors';
 import { useSession } from '@/lib/session';
+import { appleCodeForDeletion, usesAppleSignIn } from '@/lib/social-sign-in';
 import { useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
 import { supabase, type Member } from '@/lib/supabase';
 
@@ -136,7 +137,19 @@ export default function FamilyScreen() {
   async function deleteAccount() {
     setBusy(true);
     setError(null);
-    const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+    // Signed in with Apple: Apple requires nBOT to give up its access to the Apple ID too,
+    // which takes a fresh confirmation from Apple.
+    let appleCode: string | null = null;
+    if (await usesAppleSignIn()) {
+      appleCode = await appleCodeForDeletion();
+      if (!appleCode) {
+        setBusy(false);
+        return setError('To delete your account, confirm with Apple when asked.');
+      }
+    }
+    const { error } = await supabase.functions.invoke('delete-account', {
+      body: { confirm: 'DELETE', ...(appleCode ? { apple_code: appleCode } : {}) },
+    });
     setBusy(false);
     if (error) return setError('Could not delete the account. Please try again.');
     await signOut();

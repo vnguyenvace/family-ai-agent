@@ -10,6 +10,7 @@ import { FormColumn, Spacing } from '@/constants/theme';
 import { PENDING_INVITE_KEY } from '@/lib/invite';
 import { codeInput, plainCode, type ScannedCode } from '@/lib/kid-code';
 import { useSession } from '@/lib/session';
+import { SIGNUP_NAME_KEY } from '@/lib/social-sign-in';
 import { supabase } from '@/lib/supabase';
 
 /** Shown after sign-in until the person belongs to a household. */
@@ -19,7 +20,8 @@ export default function OnboardingScreen() {
   // Filled in from an invite link opened on this phone, if there was one.
   const [code, setCode] = useState(() => codeInput(localStorage.getItem(PENDING_INVITE_KEY) ?? ''));
   const [familyName, setFamilyName] = useState('');
-  const [nickname, setNickname] = useState('');
+  // Apple or Google may have told us their first name; suggest it.
+  const [nickname, setNickname] = useState(() => localStorage.getItem(SIGNUP_NAME_KEY) ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +39,7 @@ export default function OnboardingScreen() {
     if (error) setError(error.message);
     else {
       localStorage.removeItem(PENDING_INVITE_KEY);
+      localStorage.removeItem(SIGNUP_NAME_KEY);
       await refreshMember();
     }
     setBusy(false);

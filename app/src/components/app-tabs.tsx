@@ -3,9 +3,9 @@ import { router, usePathname } from 'expo-router';
 import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { type ReactNode, useEffect } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -84,25 +84,36 @@ function ShowBarOnTabChange() {
  */
 function SwipeBetweenTabs({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { width } = useWindowDimensions();
   const lean = useSharedValue(0);
 
+  /** The new tab arrives from the side the finger was moving away from. */
+  function arrive(target: string, fromRight: boolean) {
+    router.navigate(target as never);
+    lean.set(fromRight ? width * 0.3 : -width * 0.3);
+    lean.set(withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }));
+  }
+
   function finish(dx: number, vx: number) {
-    const target = swipeTarget(pathname, dx, vx);
+    const target = swipeTarget(pathname, dx, vx, width);
     if (!target) {
-      lean.set(withSpring(0, { damping: 20, stiffness: 260 }));
+      lean.set(withSpring(0, { damping: 22, stiffness: 240 }));
       return;
     }
-    router.navigate(target as never);
-    // The new tab comes in from the side the finger was moving away from.
-    lean.set(dx < 0 ? 48 : -48);
-    lean.set(withTiming(0, { duration: 200 }));
+    // Carry on the way the finger was going, then bring the next tab in.
+    const out = Math.sign(dx) * width * 0.6;
+    lean.set(
+      withTiming(out, { duration: 110, easing: Easing.in(Easing.quad) }, (done) => {
+        if (done) scheduleOnRN(arrive, target, dx < 0);
+      }),
+    );
   }
 
   const pan = Gesture.Pan()
     .activeOffsetX([-24, 24]) // clearly sideways before it counts…
     .failOffsetY([-14, 14]) // …and scrolling up or down always wins
     .onUpdate((e) => {
-      lean.set(e.translationX * 0.25);
+      lean.set(e.translationX * 0.6); // the page follows the finger
     })
     .onEnd((e) => {
       scheduleOnRN(finish, e.translationX, e.velocityX);
@@ -113,7 +124,7 @@ function SwipeBetweenTabs({ children }: { children: ReactNode }) {
 
   const style = useAnimatedStyle(() => ({
     transform: [{ translateX: lean.get() }],
-    opacity: 1 - Math.min(Math.abs(lean.get()) / 240, 0.25),
+    opacity: 1 - Math.min(Math.abs(lean.get()) / width, 0.5),
   }));
 
   return (

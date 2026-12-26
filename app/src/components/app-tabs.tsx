@@ -2,15 +2,15 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { router, usePathname } from 'expo-router';
 import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { type ReactNode, useEffect } from 'react';
+import { type ComponentProps, type ReactNode, useEffect } from 'react';
 import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTheme } from '@/hooks/use-theme';
 import { TAB_BAR_HEIGHT, TabBarProvider, useTabBarLayout, useTabBarScroll } from '@/lib/tab-bar';
-import { swipeTarget } from '@/lib/tab-swipe';
+import { dragPosition, pageLook, pageTarget, TAB_NAMES, TAB_ORDER, tabIndex } from '@/lib/tab-swipe';
 
 const glass = isLiquidGlassAvailable();
 
@@ -77,71 +77,104 @@ function ShowBarOnTabChange() {
   return null;
 }
 
+type RenderPage = NonNullable<ComponentProps<typeof TabSlot>['renderFn']>;
+
+/** One tab, laid beside the others. Where it sits and how it looks follow the swipe. */
+function Page({ index, pos, width, focused, children }: {
+  index: number; pos: SharedValue<number>; width: number; focused: boolean; children: ReactNode;
+}) {
+  const style = useAnimatedStyle(() => {
+    const look = pageLook(index, pos.get(), width);
+    return { opacity: look.opacity, transform: [{ translateX: look.translateX }, { scale: look.scale }] };
+  });
+  return (
+    <Reanimated.View
+      style={[StyleSheet.absoluteFill, style]}
+      pointerEvents={focused ? 'auto' : 'none'}
+      accessibilityElementsHidden={!focused}
+      importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'}>
+      {children}
+    </Reanimated.View>
+  );
+}
+
 /**
- * Swipe sideways anywhere on a tab to move to the next one, like turning pages. The page
- * leans with the finger, and the new tab slides in from the side it came from. Sideways
- * scrollers on the page (today's cards, tiles, chips) scroll as before: they win the touch.
+ * The three tabs side by side, like pages. Swipe sideways anywhere and they follow the finger;
+ * let go and they glide on at the finger's speed and settle, all on the UI thread so a busy app
+ * can't make it stutter. All three are loaded from the start, so nothing loads mid-swipe.
+ * Sideways scrollers on a page (today's cards, tiles, chips) scroll as before: they win the touch.
  */
-function SwipeBetweenTabs({ children }: { children: ReactNode }) {
+function PagedTabs() {
   const pathname = usePathname();
   const { width } = useWindowDimensions();
-  const lean = useSharedValue(0);
+  const theme = useTheme();
+  const current = tabIndex(pathname); // -1 while a screen opened over the tabs is showing
+  const pos = useSharedValue(Math.max(0, current)); // which page shows; 0.5 is halfway between two
+  const start = useSharedValue(0);
+  const heading = useSharedValue(Math.max(0, current)); // the page the pages are gliding to
 
-  /** The new tab arrives from the side the finger was moving away from. */
-  function arrive(target: string, fromRight: boolean) {
-    router.navigate(target as never);
-    lean.set(fromRight ? width * 0.3 : -width * 0.3);
-    lean.set(withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }));
-  }
+  // A tap on the bar glides to that page the same way. After a swipe the pages are already on
+  // their way, so leave that glide alone (restarting it would lose the finger's speed).
+  useEffect(() => {
+    if (current < 0 || heading.get() === current) return;
+    heading.set(current);
+    pos.set(withSpring(current, SETTLE));
+  }, [current, pos, heading]);
 
-  function finish(dx: number, vx: number) {
-    const target = swipeTarget(pathname, dx, vx, width);
-    if (!target) {
-      lean.set(withSpring(0, { damping: 22, stiffness: 240 }));
-      return;
-    }
-    // Carry on the way the finger was going, then bring the next tab in.
-    const out = Math.sign(dx) * width * 0.6;
-    lean.set(
-      withTiming(out, { duration: 110, easing: Easing.in(Easing.quad) }, (done) => {
-        if (done) scheduleOnRN(arrive, target, dx < 0);
-      }),
-    );
+  function go(target: number) {
+    router.navigate(TAB_ORDER[target] as never);
   }
 
   const pan = Gesture.Pan()
     .activeOffsetX([-24, 24]) // clearly sideways before it counts…
     .failOffsetY([-14, 14]) // …and scrolling up or down always wins
+    .onStart((e) => {
+      // Pick the pages up exactly where they are, even mid-glide, so nothing jumps.
+      start.set(pos.get() + e.translationX / width);
+    })
     .onUpdate((e) => {
-      lean.set(e.translationX * 0.6); // the page follows the finger
+      pos.set(dragPosition(start.get(), e.translationX, width));
     })
     .onEnd((e) => {
-      scheduleOnRN(finish, e.translationX, e.velocityX);
+      const from = heading.get();
+      const target = pageTarget(from, e.translationX, e.velocityX, width);
+      // Carry the finger's speed into the glide, so there's no jolt when it lets go.
+      heading.set(target);
+      pos.set(withSpring(target, { ...SETTLE, velocity: -e.velocityX / width }));
+      if (target !== from) scheduleOnRN(go, target);
     })
     .onFinalize((_e, success) => {
-      if (!success) lean.set(withSpring(0));
+      if (!success) pos.set(withSpring(heading.get(), SETTLE));
     });
 
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: lean.get() }],
-    opacity: 1 - Math.min(Math.abs(lean.get()) / width, 0.5),
-  }));
+  const renderPage: RenderPage = (descriptor, { isFocused }) => {
+    const index = TAB_NAMES.indexOf(descriptor.route.name as (typeof TAB_NAMES)[number]);
+    if (index < 0) return null;
+    return (
+      <Page key={descriptor.route.key} index={index} pos={pos} width={width} focused={isFocused}>
+        {descriptor.render()}
+      </Page>
+    );
+  };
 
   return (
     <GestureDetector gesture={pan}>
-      <Reanimated.View style={[styles.flex, style]}>{children}</Reanimated.View>
+      <View style={[styles.pages, { backgroundColor: theme.background }]}>
+        <TabSlot style={styles.flex} detachInactiveScreens={false} renderFn={renderPage} />
+      </View>
     </GestureDetector>
   );
 }
+
+/** Settles without bouncing past the page. */
+const SETTLE = { damping: 28, stiffness: 260, mass: 1, overshootClamping: true };
 
 export default function AppTabs() {
   return (
     <GestureHandlerRootView style={styles.flex}>
     <TabBarProvider>
       <Tabs style={styles.flex}>
-        <SwipeBetweenTabs>
-          <TabSlot style={styles.flex} />
-        </SwipeBetweenTabs>
+        <PagedTabs />
         {/* The routes; the visible buttons are in FloatingBar. */}
         <TabList style={styles.hiddenList}>
           <TabTrigger name="index" href="/" />
@@ -158,6 +191,7 @@ export default function AppTabs() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  pages: { flex: 1, overflow: 'hidden' },
   hiddenList: { display: 'none' },
   dock: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   bar: {
